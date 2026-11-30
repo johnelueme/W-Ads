@@ -1,0 +1,1233 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>WADs Workspace</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@500;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#F6F4EF;--card:#FFFFFF;--line:#E6E2DA;--ink:#2C2833;--ink2:#17151D;--muted:#6E687A;--soft:#EFECE5;
+  --lime:#CBFF3D;--pink:#FF3EA6;--cyan:#5BE6FF;--side:#17151D;--sideText:#F6F4EF;--sideMuted:#A29DAE;
+  --amber:#B7791F;--amberBg:#FCEFD9;--red:#D6336C;--redBg:#FDE7EF;--green:#2F9E44;--greenBg:#E3F6E7;
+  --r:12px;--font:"Instrument Sans",ui-sans-serif,system-ui,sans-serif;--head:"Space Grotesk",ui-sans-serif,system-ui,sans-serif;--mono:"JetBrains Mono",ui-monospace,monospace;
+}
+html.dark,html[data-theme=dark]{--bg:#0C0B10;--card:#17151D;--line:#2C2833;--ink:#F6F4EF;--ink2:#FFFFFF;--muted:#A29DAE;--soft:#221F29;--amberBg:#3A2C12;--redBg:#3B1626;--greenBg:#12301A;--side:#0C0B10}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 var(--font)}
+a{color:inherit}
+button,input,select,textarea{font:inherit;color:inherit}
+h1,h2,h3{font-family:var(--head);margin:0;color:var(--ink)}
+h1{font-size:26px;font-weight:700;letter-spacing:-.01em}
+h2{font-size:18px;font-weight:700}
+h3{font-size:14px;font-weight:700}
+.app{display:flex;min-height:100vh}
+.side{width:236px;flex:none;background:var(--side);color:var(--sideText);padding:18px 12px;display:flex;flex-direction:column;gap:2px;position:sticky;top:0;height:100vh;overflow:auto}
+.brand{display:flex;align-items:center;gap:8px;padding:4px 8px 16px}
+.brand b{font-family:var(--head);font-size:24px;font-weight:700;letter-spacing:-.02em}
+.pill{display:inline-flex;align-items:center;gap:4px;border-radius:999px;padding:2px 8px;font-size:11px;font-weight:600;white-space:nowrap}
+.pill.lime{background:var(--lime);color:#17151D}
+.side .lab{font-size:10.5px;letter-spacing:.14em;text-transform:uppercase;color:var(--sideMuted);padding:14px 10px 6px;font-weight:600}
+.nav{display:flex;align-items:center;gap:10px;padding:7px 10px;border-radius:8px;color:var(--sideText);text-decoration:none;cursor:pointer;font-weight:500;position:relative}
+.nav:hover{background:#2C2833}
+.nav.on{background:#2C2833}
+.nav.on::before{content:"";position:absolute;left:-12px;top:6px;bottom:6px;width:4px;border-radius:2px;background:var(--lime)}
+.nav .n{margin-left:auto;background:var(--lime);color:#17151D;border-radius:999px;font-size:11px;padding:0 6px;font-weight:700}
+.nav.sub{padding-left:22px;font-size:13px;color:#D9D5E2}
+.side .foot{margin-top:auto;padding-top:14px;border-top:1px solid #2C2833;display:flex;flex-direction:column;gap:8px}
+.side select{background:#2C2833;border:0;border-radius:8px;padding:6px 8px;color:var(--sideText);width:100%}
+.main{flex:1;min-width:0;display:flex;flex-direction:column}
+.top{display:flex;align-items:center;gap:10px;padding:12px 24px;border-bottom:1px solid var(--line);background:var(--bg);position:sticky;top:0;z-index:20}
+.top .search{flex:1;max-width:420px;position:relative}
+.top .search input{width:100%}
+.results{position:absolute;top:110%;left:0;right:0;background:var(--card);border:1px solid var(--line);border-radius:10px;box-shadow:0 10px 30px rgba(0,0,0,.12);max-height:360px;overflow:auto;z-index:30}
+.results div{padding:8px 12px;cursor:pointer}
+.results div:hover{background:var(--soft)}
+.page{padding:24px;max-width:1400px;width:100%}
+.banner{background:var(--lime);color:#17151D;padding:8px 24px;font-weight:600;font-size:13px}
+.banner.warn{background:var(--amberBg);color:var(--amber)}
+.banner.err{background:var(--redBg);color:var(--red)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px}
+.grid{display:grid;gap:14px}
+.g2{grid-template-columns:repeat(2,minmax(0,1fr))}
+.g3{grid-template-columns:repeat(3,minmax(0,1fr))}
+.g4{grid-template-columns:repeat(4,minmax(0,1fr))}
+@media(max-width:1000px){.g3,.g4{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:700px){.g2,.g3,.g4{grid-template-columns:1fr}}
+.row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.sp{flex:1}
+.muted{color:var(--muted)}
+.small{font-size:12px}
+.mono{font-family:var(--mono);font-size:12.5px}
+.btn{border:1px solid var(--line);background:var(--card);border-radius:9px;padding:7px 12px;cursor:pointer;font-weight:600;white-space:nowrap}
+.btn:hover{border-color:var(--muted)}
+.btn.pri{background:var(--ink2);color:var(--bg);border-color:var(--ink2)}
+html.dark .btn.pri{background:var(--lime);color:#17151D;border-color:var(--lime)}
+.btn.lime{background:var(--lime);color:#17151D;border-color:var(--lime)}
+.btn.sm{padding:3px 8px;font-size:12px;border-radius:7px}
+.btn.danger{color:var(--red)}
+.btn:disabled{opacity:.5;cursor:not-allowed}
+input,select,textarea{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:6px 9px;min-width:0}
+textarea{width:100%;min-height:70px;resize:vertical}
+label.f{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--muted);font-weight:600}
+label.f input,label.f select,label.f textarea{color:var(--ink);font-weight:400;font-size:14px}
+.tile{width:38px;height:38px;border-radius:10px;background:var(--soft);display:grid;place-items:center;flex:none}
+.tile svg{width:18px;height:18px;stroke:var(--ink);fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.qa{display:flex;gap:12px;align-items:center;cursor:pointer}
+.qa:hover{border-color:var(--muted)}
+.stat{font-family:var(--head);font-size:28px;font-weight:700}
+table{border-collapse:collapse;width:100%}
+th{font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);text-align:left;font-weight:600;padding:8px 10px;border-bottom:1px solid var(--line);white-space:nowrap;cursor:default}
+th.s{cursor:pointer}
+td{padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:middle}
+tr.click{cursor:pointer}
+tr.click:hover td{background:var(--soft)}
+.tw{overflow:auto}
+.tabs{display:flex;gap:4px;border-bottom:1px solid var(--line);margin:14px 0;flex-wrap:wrap}
+.tab{padding:8px 12px;cursor:pointer;font-weight:600;color:var(--muted);border-bottom:2px solid transparent;margin-bottom:-1px}
+.tab.on{color:var(--ink);border-color:var(--ink)}
+.chip{display:inline-flex;align-items:center;border-radius:999px;padding:1px 8px;font-size:11.5px;font-weight:600;background:var(--soft);color:var(--ink);white-space:nowrap}
+.chip.off{background:var(--amberBg);color:var(--amber)}
+.chip.red{background:var(--redBg);color:var(--red)}
+.chip.green{background:var(--greenBg);color:var(--green)}
+.chip.lime{background:var(--lime);color:#17151D}
+.chip.dark{background:var(--ink2);color:var(--bg)}
+.pri-urgent{background:var(--pink);color:#fff}
+.pri-high{background:var(--amberBg);color:var(--amber)}
+.av{width:24px;height:24px;border-radius:50%;background:var(--ink2);color:var(--bg);display:inline-grid;place-items:center;font-size:10px;font-weight:700;position:relative;flex:none}
+.av.away::after{content:"";position:absolute;right:-1px;top:-1px;width:8px;height:8px;border-radius:50%;background:var(--red);border:2px solid var(--card)}
+.board{display:flex;gap:12px;overflow:auto;padding-bottom:12px;align-items:flex-start}
+.col{width:270px;flex:none;background:var(--soft);border-radius:12px;padding:8px;min-height:120px}
+.col h3{display:flex;align-items:center;gap:6px;padding:4px 6px 8px;font-size:12.5px}
+.col.over{outline:2px dashed var(--ink)}
+.tcard{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:9px 10px;margin-bottom:8px;cursor:pointer;display:flex;flex-direction:column;gap:6px}
+.tcard:hover{border-color:var(--muted)}
+.tcard .t{font-family:var(--mono);font-size:12.5px;font-weight:600;word-break:break-all}
+.tcard .meta{display:flex;flex-wrap:wrap;gap:4px;font-size:11.5px;color:var(--muted);align-items:center}
+.dot{width:8px;height:8px;border-radius:50%;display:inline-block;flex:none}
+.drawer{position:fixed;top:0;right:0;bottom:0;width:min(560px,100%);background:var(--card);border-left:1px solid var(--line);box-shadow:-20px 0 60px rgba(0,0,0,.15);z-index:50;overflow:auto;padding:20px}
+.modalbg{position:fixed;inset:0;background:rgba(12,11,16,.45);z-index:60;display:grid;place-items:center;padding:16px}
+.modal{background:var(--card);border-radius:16px;padding:20px;width:min(640px,100%);max-height:90vh;overflow:auto}
+.toasts{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);display:flex;flex-direction:column;gap:8px;z-index:90}
+.toast{background:var(--ink2);color:var(--bg);padding:10px 14px;border-radius:10px;font-weight:600;max-width:520px;box-shadow:0 8px 30px rgba(0,0,0,.2)}
+.toast.err{background:var(--red);color:#fff}
+.bar{height:6px;border-radius:3px;background:var(--soft);overflow:hidden;min-width:60px}
+.bar>i{display:block;height:100%;background:var(--ink2)}
+html.dark .bar>i{background:var(--lime)}
+.cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}
+.cal .d{background:var(--card);border:1px solid var(--line);border-radius:8px;min-height:96px;padding:4px;font-size:11px}
+.cal .d.hol{background:repeating-linear-gradient(45deg,var(--soft),var(--soft) 6px,var(--card) 6px,var(--card) 12px)}
+.cal .d.today{border-color:var(--ink);box-shadow:inset 0 0 0 1px var(--ink)}
+.cal .ev{background:var(--soft);border-radius:5px;padding:1px 4px;margin-top:3px;font-family:var(--mono);font-size:10.5px;cursor:grab;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.gantt{display:grid;font-size:11px}
+.gantt .gb{height:14px;border-radius:4px;background:var(--ink2);opacity:.85}
+html.dark .gantt .gb{background:var(--lime)}
+.heat td{text-align:center}
+.ok{background:var(--greenBg);color:var(--green)}
+.mid{background:var(--amberBg);color:var(--amber)}
+.bad{background:var(--redBg);color:var(--red)}
+.empty{padding:30px;text-align:center;color:var(--muted)}
+.hamb{display:none}
+@media(max-width:800px){
+  .side{position:fixed;left:0;top:0;z-index:70;transform:translateX(-100%);transition:transform .2s}
+  .side.open{transform:none}
+  .hamb{display:inline-flex}
+  .page{padding:14px}
+  .top{padding:10px 14px}
+}
+.sec{margin-top:22px}
+.kv{display:grid;grid-template-columns:140px 1fr;gap:8px 12px;align-items:center}
+.kv>span{font-size:12px;color:var(--muted);font-weight:600}
+.hint{font-size:11px;color:var(--muted)}
+</style>
+</head>
+<body>
+<div id="banners"></div>
+<div class="app">
+  <aside class="side" id="side"></aside>
+  <div class="main">
+    <div class="top" id="top"></div>
+    <div class="page" id="page"><div class="empty">Loading WADs Workspace…</div></div>
+  </div>
+</div>
+<div id="drawer"></div>
+<div id="modal"></div>
+<div class="toasts" id="toasts"></div>
+<script>
+"use strict";
+/* ---------- constants ---------- */
+const TZ='Asia/Dubai';
+const ST=['Not started','Scripting','Script in review','Script Needs Revision','Assign to creators','Tracking creators','Footage in Review','Ready to edit','Need to reassign edit','Editing','Video In Review','Video Needs Revision','Ready to upload','Delivered'];
+const ST_COL={'Not started':'#A29DAE','Scripting':'#9C6ADE','Script in review':'#A47148','Script Needs Revision':'#3B82F6','Assign to creators':'#9C6ADE','Tracking creators':'#A47148','Footage in Review':'#E0B000','Ready to edit':'#9C6ADE','Need to reassign edit':'#3B82F6','Editing':'#3B82F6','Video In Review':'#D6336C','Video Needs Revision':'#E0B000','Ready to upload':'#F08C00','Delivered':'#2F9E44'};
+const SCRIPT_ST=['Not started','Scripting','Script in review','Script Needs Revision'];
+const CREATOR_ST=['Assign to creators','Tracking creators','Footage in Review'];
+const PASSED_REVIEW=['Ready to upload','Delivered'];
+const TYPES=['MUP','UGC','AI','STAT','VSL','POD','DEEP'];
+const EDIT_ONLY=['MUP','AI','STAT'];
+const DEF_WEIGHT={MUP:1,UGC:1,AI:1,STAT:.25,VSL:2,POD:2,DEEP:1.5};
+const DIFF={Easy:.75,Normal:1,Difficult:1.5,Insanity:2};
+const DEF_CAP={admin:6,cs:15,editor:8,freelancer:5,client:0};
+const LEVELS={admin:'Admin or Ops',cs:'Strategist (CS)',editor:'Editor',freelancer:'Freelancer',client:'Client'};
+const PRIOS=['urgent','high','normal','low'];
+const DEF_BRANDS=[['ZAP','Zapply'],['OM','Omni'],['AL','Alua'],['BB','Bloom and Bond'],['BL','Bloom'],['CEL','Cellu'],['FC','Fluff Co'],['GP','Gympro'],['MAN','Man Up'],['ME','Mothers Earth'],['TB','TryBloomin']];
+const DS={tasks:'collection://29130c7c-b759-810c-b761-000bf1799f7a',brands:'collection://29130c7c-b759-806d-a019-000bf34e2f7c',creators:'collection://57d053a8-b0d2-4f27-828c-24d8f26df13b'};
+const UAE_HOL=['2026-01-01','2026-03-19','2026-03-20','2026-03-21','2026-05-26','2026-05-27','2026-05-28','2026-05-29','2026-06-16','2026-08-25','2026-12-01','2026-12-02','2026-12-03','2027-01-01'];
+const COLLS=['members','projects','tasks','creators','leave','notifs','plans','weeks','linkreqs','invoices','payouts','meta'];
+const ICON={
+ leave:'<svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/></svg>',
+ invoice:'<svg viewBox="0 0 24 24"><path d="M6 2h9l5 5v15H6z"/><path d="M14 2v6h6M9 13h6M9 17h6"/></svg>',
+ cake:'<svg viewBox="0 0 24 24"><path d="M4 21h16v-8H4zM4 16c2 1 4 1 6 0s4-1 6 0 4 1 4 0M12 13V8M12 5v.01"/></svg>',
+ tool:'<svg viewBox="0 0 24 24"><path d="M14 7l3-3 3 3-3 3M17 4v9a4 4 0 0 1-4 4H4"/></svg>',
+ home:'<svg viewBox="0 0 24 24"><path d="M3 11l9-8 9 8v10H3z"/></svg>'
+};
+/* ---------- utils ---------- */
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const safeUrl=u=>(typeof u==='string'&&/^https:\/\//i.test(u.trim()))?u.trim():'';
+const uid=()=>Math.random().toString(36).slice(2,10)+Date.now().toString(36).slice(-4);
+const fmtD=new Intl.DateTimeFormat('en-CA',{timeZone:TZ,year:'numeric',month:'2-digit',day:'2-digit'});
+const today=()=>fmtD.format(new Date());
+const nowISO=()=>new Date().toISOString();
+const dParse=s=>{const [y,m,d]=s.split('-').map(Number);return new Date(Date.UTC(y,m-1,d))};
+const dStr=d=>d.toISOString().slice(0,10);
+const addDays=(s,n)=>{const d=dParse(s);d.setUTCDate(d.getUTCDate()+n);return dStr(d)};
+const dow=s=>dParse(s).getUTCDay();
+const monday=s=>addDays(s,-((dow(s)+6)%7));
+const daysBetween=(a,b)=>Math.round((dParse(b)-dParse(a))/864e5);
+const MON=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+const DAY=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+const nice=s=>{if(!s)return '';const d=dParse(s);return d.getUTCDate()+' '+MON[d.getUTCMonth()]};
+const niceY=s=>{if(!s)return '';const d=dParse(s);return d.getUTCDate()+' '+MON[d.getUTCMonth()]+' '+d.getUTCFullYear()};
+const monthKey=s=>s?s.slice(0,7):'';
+const monthName=k=>{const [y,m]=k.split('-');return MON[+m-1]+' '+y};
+const isoDay=iso=>iso?fmtD.format(new Date(iso)):'';
+const hourDubai=()=>+new Intl.DateTimeFormat('en-GB',{timeZone:TZ,hour:'numeric',hour12:false}).format(new Date());
+const initials=n=>(n||'?').split(/\s+/).filter(Boolean).slice(0,2).map(w=>w[0]).join('').toUpperCase();
+const pct=(a,b)=>b?Math.round(a/b*100):null;
+const rateCls=p=>p==null?'':p>=90?'ok':p>=70?'mid':'bad';
+function lsGet(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch{return d}}
+function lsSet(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch{}}
+function toast(msg,kind){const el=document.createElement('div');el.className='toast'+(kind==='err'?' err':'');el.textContent=msg;$('#toasts').appendChild(el);setTimeout(()=>el.remove(),kind==='err'?6500:3200)}
+function parseName(n){
+  const s=String(n||'').trim();
+  const m=s.match(/^([A-Z]+)_([A-Z]+?)(\d*)_(?:M\d+_)?([A-Z]+)(\d+)/);
+  if(!m)return null;
+  return {prefix:m[1],code:m[2],batch:m[3]?+m[3]:null,type:m[4],num:+m[5]};
+}
+function typeOf(t){return t.type||parseName(t.title)?.type||''}
+/* ---------- state ---------- */
+const D={};COLLS.forEach(c=>D[c]={});
+let DB=null,USER=null,MCP=null,LOCAL=false,myUid=null,pageAdmin=false,ready=false,loadErr='';
+const UI={page:'home',param:'',view:lsGet('wads.view','board'),tab:{},task:null,previewAs:'',showEmpty:false,filters:{},week:monday(today()),scoreWeek:addDays(monday(today()),-7),payMonth:monthKey(today()),calMonth:today().slice(0,7),sort:{}};
+const chains={};
+function settings(){return D.meta.settings||{}}
+function brands(){const b=settings().brands;if(b&&b.length)return b;return DEF_BRANDS.map(([code,name])=>({code,name,tracker:'',clientPays:code==='GP',target:5}))}
+function brandName(code){return brands().find(b=>b.code===code)?.name||code}
+function tools(){return settings().tools||[{name:'Notion (PowerHouse)',owner:'Ops',desc:'Tasks, brands, creators',url:'https://app.notion.com/p/29130c7cb759809d9ff6dbd631292234'},{name:'Frame.io',owner:'Editors',desc:'Review and share edits',url:'https://next.frame.io/'},{name:'Playbook',owner:'Ops',desc:'Raw footage library',url:''},{name:'All Trackers sheet',owner:'Ops',desc:'Client Creative Trackers',url:''},{name:'Slack',owner:'Team',desc:'Team chat',url:'https://app.slack.com/'}]}
+function weights(){return {...DEF_WEIGHT,...(settings().weights||{})}}
+function holidays(){return settings().holidays||UAE_HOL}
+/* ---------- persistence ---------- */
+function saveLocal(){lsSet('wads.local',D)}
+function put(c,id,obj){
+  D[c][id]=obj;schedule();
+  const k=c+'/'+id;
+  chains[k]=(chains[k]||Promise.resolve()).then(()=>{
+    if(LOCAL){saveLocal();return}
+    return DB.doc(k).set(JSON.parse(JSON.stringify(obj)));
+  }).catch(e=>{toast(dbErr(e),'err')});
+  return chains[k];
+}
+function patch(c,id,p){return put(c,id,{...(D[c][id]||{}),...p})}
+function del(c,id){
+  delete D[c][id];schedule();
+  const k=c+'/'+id;
+  chains[k]=(chains[k]||Promise.resolve()).then(()=>{if(LOCAL){saveLocal();return}return DB.doc(k).delete()}).catch(e=>toast(dbErr(e),'err'));
+  return chains[k];
+}
+function dbErr(e){const c=e&&e.code;return c==='invalid_argument'?'You don\'t have permission to change that, or the data was rejected.':c==='quota_exceeded'?'The app\'s database is full. Ask an admin to archive old data.':c==='resource_exhausted'?'Too many changes at once. Wait a moment and try again.':c==='revoked'?'Your access to this page changed. Reload to continue.':'Couldn\'t save: '+(e&&e.message||'unknown error')}
+function mcpErr(e,server){
+  const c=e&&e.code,s=server||e&&e.server||'the connector';
+  return ({needs_reauth:s+' needs reconnecting. Reconnect it in claude.ai Settings, Connectors.',server_not_connected:s+' isn\'t connected. Add it in claude.ai Settings, Connectors.',selection_required:'You have more than one '+s+' connector. Pick one when Claude asks.',not_in_manifest:'Permission needed: allow '+s+' for this page.',approval_required:'Permission needed: approve the '+s+' request when asked.',blocked_by_policy:'Your organisation blocks this '+s+' tool.',server_unavailable:s+' didn\'t respond. Try again in a minute.',rate_limited:s+' is busy. Try again shortly.',tool_error:(/plan|Business|entitlement/i.test(e&&e.message||'')?'Notion plan limit: this query needs a higher Notion plan.':s+' reported an error: '+String(e&&e.message||'').slice(0,160))})[c]||(s+' reported an error'+(e&&e.message?': '+String(e.message).slice(0,160):'.'));
+}
+let rafPending=false,dirty=false;
+function schedule(){if(rafPending)return;rafPending=true;requestAnimationFrame(()=>{rafPending=false;const a=document.activeElement;if(a&&/INPUT|TEXTAREA|SELECT/.test(a.tagName)&&a.closest('#page,#drawer,#modal')&&!a.dataset.live){dirty=true;return}render()})}
+document.addEventListener('focusout',()=>{if(dirty){dirty=false;setTimeout(()=>{const a=document.activeElement;if(!(a&&/INPUT|TEXTAREA|SELECT/.test(a.tagName)))render();else dirty=true},50)}});
+/* ---------- boot ---------- */
+async function boot(){
+  const cl=window.claude;
+  if(cl&&cl.use){
+    try{
+      const to=new Promise(r=>setTimeout(()=>r(null),10000));
+      DB=await Promise.race([cl.use('db'),to]);
+      USER=await Promise.race([cl.use('user'),new Promise(r=>setTimeout(()=>r(null),3000))]);
+      cl.use('mcp').then(m=>{MCP=m;render()}).catch(()=>{});
+    }catch(e){DB=null}
+  }
+  if(!DB){LOCAL=true;const s=lsGet('wads.local',null);if(s)COLLS.forEach(c=>D[c]=s[c]||{});myUid='local-user';pageAdmin=true;ready=true;render();return}
+  if(USER){try{myUid=await USER.id()}catch{}try{pageAdmin=!!(await USER.canEdit())}catch{}}
+  let pending=COLLS.length;
+  const timer=setTimeout(()=>{if(!ready){loadErr='The shared data can\'t be reached yet. Showing what has loaded so far.';ready=true;render()}},10000);
+  COLLS.forEach(c=>{
+    DB.collection(c).onSnapshot(s=>{
+      const o={};s.docs.forEach(d=>{o[d.id]=d.data()});D[c]=o;
+      if(!s.metadata.fromCache&&--pending<=0&&!ready){ready=true;clearTimeout(timer)}
+      if(pending<=0&&!ready){ready=true;clearTimeout(timer)}
+      schedule();
+    },e=>{if(e&&e.code==='revoked')loadErr='Your access changed. Reload to continue.';pending--;if(pending<=0){ready=true;clearTimeout(timer)}schedule()});
+  });
+  setTimeout(()=>{if(!ready){ready=true;render()}},2500);
+  setTimeout(maybeDigest,8000);
+}
+/* ---------- identity & access ---------- */
+function members(){return Object.entries(D.members).map(([id,m])=>({id,...m}))}
+function M(id){return id&&D.members[id]?{id,...D.members[id]}:null}
+function mName(id){return M(id)?.name||''}
+function realMe(){return members().find(m=>m.claudeId&&m.claudeId===myUid)||null}
+function me(){if(UI.previewAs&&isRealAdmin())return M(UI.previewAs);return realMe()}
+function isRealAdmin(){return pageAdmin||realMe()?.level==='admin'}
+function level(){if(UI.previewAs&&isRealAdmin())return M(UI.previewAs)?.level||'editor';if(pageAdmin)return 'admin';return realMe()?.level||'none'}
+const isAdmin=()=>level()==='admin';
+const canCreate=()=>['admin','cs'].includes(level());
+const canReassign=()=>['admin','cs'].includes(level());
+function myId(){return me()?.id||''}
+/* ---------- availability ---------- */
+function leaves(){return Object.entries(D.leave).map(([id,l])=>({id,...l}))}
+function awayOn(mid,from,to,status){return leaves().find(l=>l.member===mid&&(status?l.status===status:l.status==='approved')&&l.from<=to&&l.to>=from)}
+function availability(mid,dueTo){
+  const m=M(mid);if(!m)return {ok:true};
+  if(m.status==='inactive')return {ok:false,label:'Inactive',msg:`Can't assign: ${m.name} is marked inactive. Pick someone else.`};
+  const from=today(),to=dueTo&&dueTo>from?dueTo:from;
+  const l=awayOn(mid,from,to);
+  if(l)return {ok:false,label:`Away ${nice(l.from)} to ${nice(l.to)}`,msg:`Can't assign: ${m.name} is on ${l.type||'leave'} ${nice(l.from)} to ${nice(l.to)}. Pick someone else or change the task dates.`};
+  const p=awayOn(mid,from,to,'pending');
+  if(p)return {ok:true,warn:`Leave requested ${nice(p.from)} to ${nice(p.to)}`};
+  return {ok:true};
+}
+function isAwayToday(mid){return !!awayOn(mid,today(),today())}
+function av(mid,extra){const m=M(mid);if(!m)return '';return `<span class="av${isAwayToday(mid)?' away':''}" title="${esc(m.name)}${extra?' '+esc(extra):''}">${esc(initials(m.name))}</span>`}
+/* ---------- tasks helpers ---------- */
+function tasks(){return Object.entries(D.tasks).map(([id,t])=>({id,...t}))}
+function T(id){return D.tasks[id]?{id,...D.tasks[id]}:null}
+function projects(){return Object.entries(D.projects).map(([id,p])=>({id,...p}))}
+function P(id){return D.projects[id]?{id,...D.projects[id]}:null}
+const isDone=t=>t.status==='Delivered';
+function dueOf(t){return SCRIPT_ST.includes(t.status)?(t.scriptDue||t.editDue||''):(t.editDue||t.scriptDue||'')}
+function involves(t,mid){return t.cs===mid||t.editor===mid||(t.assignees||[]).includes(mid)}
+function visibleTasks(){
+  const l=level(),mid=myId();
+  let ts=tasks();
+  if(l==='freelancer')ts=ts.filter(t=>involves(t,mid));
+  if(l==='client'){const bs=me()?.brands||[];ts=ts.filter(t=>bs.includes(P(t.projectId)?.code))}
+  return ts;
+}
+function firstAt(t,statuses){const h=(t.history||[]).find(x=>statuses.includes(x.s));return h?isoDay(h.at):''}
+function deliveredOn(t){return t.firstDelivered||t.delivered||''}
+function stageAgeDays(t){const h=t.history||[];const last=[...h].reverse().find(x=>x.s===t.status);if(!last)return null;return daysBetween(isoDay(last.at),today())}
+function targetDays(p,s){return (p?.targets_days||settings().stageTargets||{})[s]||({'Script in review':2,'Tracking creators':7,'Footage in Review':2,'Ready to edit':2,'Editing':3,'Video In Review':2,'Ready to upload':2,'Need to reassign edit':1})[s]||0}
+function effort(t){const w=weights()[typeOf(t)]??1;return w*(DIFF[t.difficulty||'Normal']||1)}
+function nextNum(projectId,type){let mx=0;tasks().filter(t=>t.projectId===projectId).forEach(t=>{const p=parseName(t.title);if(p&&p.type===type)mx=Math.max(mx,p.num)});return mx+1}
+function nameCheck(t){
+  const s=t.title||'';
+  if(/\s$|^\s/.test(s))return 'Trailing space';
+  if(/[a-z]/.test(s))return 'Lowercase letters';
+  if(/[^A-Z0-9_]/.test(s))return 'Stray character';
+  const p=parseName(s);if(!p)return 'Not WAD_BRANDBATCH_TYPE#';
+  if(p.prefix!=='WAD')return 'Old prefix '+p.prefix;
+  if(!TYPES.includes(p.type))return 'Unknown type '+p.type;
+  const pr=P(t.projectId);if(pr&&(pr.code!==p.code||+pr.batch!==p.batch))return 'Doesn\'t match project';
+  return '';
+}
+/* ---------- notifications ---------- */
+function notify(to,text,taskId){
+  if(!to)return;
+  const cur=D.notifs[to]||{items:[]};
+  const items=[{id:uid(),text,taskId:taskId||'',at:nowISO(),read:false,by:myId()},...(cur.items||[])].slice(0,60);
+  put('notifs',to,{items});
+}
+function notifyAdmins(text,taskId){members().filter(m=>m.level==='admin'&&m.status!=='inactive').forEach(m=>{if(m.id!==myId())notify(m.id,text,taskId)})}
+async function slack(kind,text){
+  const s=settings().slack||{};if(!MCP)return;
+  const on=s.toggles||{};if(kind!=='test'&&!on[kind])return;
+  const ch=(kind==='leave'||kind==='payout')?(s.ops||s.main):s.main;if(!ch)return;
+  try{await MCP.callTool('Slack','slack_send_message',{channel_id:ch,message:text})}catch(e){toast('Slack: '+mcpErr(e,'Slack'),'err')}
+}
+/* ---------- task mutations ---------- */
+function act(t,text){return [...(t.activity||[]),{at:nowISO(),by:myId(),text}].slice(-80)}
+function setStatus(id,ns){
+  const t=T(id);if(!t||t.status===ns)return;
+  const p={status:ns,history:[...(t.history||[]),{s:ns,at:nowISO(),by:myId()}],activity:act(t,'moved this to '+ns)};
+  if(ns==='Script Needs Revision')p.priority='high';
+  if(ns==='Video Needs Revision'){p.priority='urgent';p.revisions=(t.revisions||0)+1}
+  if(ns==='Editing'&&!t.editStarted)p.editStarted=today();
+  if(ns==='Delivered'){p.delivered=today();p.timesDelivered=(t.timesDelivered||0)+1;if(!t.firstDelivered)p.firstDelivered=today()}
+  put('tasks',id,{...D.tasks[id],...p});
+  const nm=t.title;
+  if(ns==='Need to reassign edit'){notifyAdmins(`${nm} needs its edit reassigned`,id);slack('reassign',`:rotating_light: ${nm} needs its edit reassigned`)}
+  if(ns==='Ready to upload')notifyAdmins(`${nm} is ready to upload`,id);
+  if(ns==='Video Needs Revision'||ns==='Script Needs Revision')[t.cs,t.editor].filter(x=>x&&x!==myId()).forEach(x=>notify(x,`${nm} moved to ${ns}`,id));
+  const pr=P(t.projectId);
+  (pr?.rules||[]).filter(r=>r.when===ns).forEach(r=>{
+    const cur={...D.tasks[id]};
+    if(r.do==='priority')cur.priority=r.value;
+    if(r.do==='notify')(cur.assignees||[]).concat([cur.cs,cur.editor]).filter(Boolean).forEach(x=>notify(x,`Rule: ${nm} moved to ${ns}`,id));
+    if(r.do==='assign'){const a=availability(r.value,cur.editDue);if(a.ok)cur.assignees=[...new Set([...(cur.assignees||[]),r.value])];else toast('Rule skipped: '+a.msg,'err')}
+    if(r.do==='due')cur.editDue=addDays(today(),+r.value||1);
+    put('tasks',id,cur);
+  });
+}
+function assignField(id,field,mid){
+  const t=T(id);if(!t)return false;
+  if(mid){const a=availability(mid,dueOf(t)||t.editDue);if(!a.ok){toast(a.msg,'err');return false}if(a.warn)toast(M(mid).name+': '+a.warn)}
+  const p={[field]:mid,activity:act(t,`set ${field==='cs'?'strategist':field} to ${mid?mName(mid):'nobody'}`)};
+  put('tasks',id,{...D.tasks[id],...p});
+  if(mid&&mid!==myId())notify(mid,`You were assigned ${t.title} (${field==='cs'?'strategist':field})`,id);
+  return true;
+}
+function newTask(o){
+  const id='a'+uid();
+  const t={title:o.title,projectId:o.projectId,status:'Not started',priority:'normal',type:o.type||parseName(o.title)?.type||'',cs:o.cs||'',editor:o.editor||'',assignees:[],scriptDue:o.scriptDue||'',editDue:o.editDue||'',created:today(),history:[{s:'Not started',at:nowISO(),by:myId()}],activity:[{at:nowISO(),by:myId(),text:'created this'}],planRef:o.planRef||''};
+  put('tasks',id,t);return id;
+}
+/* ---------- render: shell ---------- */
+function navItems(){
+  const l=level();
+  const it=[];
+  const W=[['home','Home'],['mytasks','My tasks'],['inbox','Inbox']];
+  it.push(['lab','Workspace'],...W);
+  if(l==='client'){it.push(['review','Review'])}
+  if(['admin','cs'].includes(l))it.push(['planner','Planner']);
+  if(['admin','cs'].includes(l)){it.push(['lab','Creators'],['creators','Creators'])}
+  if(['admin','editor','freelancer'].includes(l)){it.push(['lab','Payments'],['payouts',l==='admin'?'Editor payouts':'My payouts'])}
+  if(l==='admin')it.push(['uploads','Ready to upload']);
+  if(l==='admin')it.push(['lab','Insights'],['insights','Insights']);
+  if(l!=='client')it.push(['lab','Projects'],['projects','All projects']);
+  if(l==='admin')it.push(['lab','Admin'],['people','People and access'],['integrations','Integrations']);
+  return it;
+}
+function renderSide(){
+  const l=level(),un=(D.notifs[myId()]?.items||[]).filter(x=>!x.read).length;
+  const up=tasks().filter(t=>t.status==='Ready to upload').length;
+  let h=`<div class="brand"><b>WADs</b><span class="pill lime">WORKSPACE</span></div>`;
+  for(const [k,v] of navItems()){
+    if(k==='lab'){h+=`<div class="lab">${esc(v)}</div>`;continue}
+    const n=k==='inbox'&&un?un:k==='uploads'&&up?up:0;
+    h+=`<a class="nav${UI.page===k?' on':''}" data-go="${k}">${esc(v)}${n?`<span class="n">${n}</span>`:''}</a>`;
+    if(k==='projects'){
+      const byB={};projects().filter(p=>!p.archived).forEach(p=>{(byB[p.code]=byB[p.code]||[]).push(p)});
+      Object.keys(byB).sort((a,b)=>brandName(a).localeCompare(brandName(b))).forEach(code=>{
+        const ps=byB[code].sort((a,b)=>(b.batch||0)-(a.batch||0)).slice(0,3);
+        h+=`<div class="lab" style="padding-top:8px">${esc(brandName(code))}</div>`;
+        ps.forEach(p=>{h+=`<a class="nav sub${UI.page==='project'&&UI.param===p.id?' on':''}" data-go="project:${esc(p.id)}"><span class="dot" style="background:${esc(p.color||'#CBFF3D')}"></span>${esc(p.id)}</a>`});
+      });
+    }
+  }
+  const tl=tools().filter(t=>safeUrl(t.url));
+  if(tl.length&&l!=='client'){h+=`<div class="lab">Open a tool</div>`;tl.forEach(t=>{h+=`<a class="nav" href="${esc(safeUrl(t.url))}" target="_blank" rel="noopener">${esc(t.name)} ↗</a>`})}
+  h+=`<div class="foot">`;
+  if(isRealAdmin()){h+=`<label class="small" style="color:var(--sideMuted)">Preview as</label><select id="previewAs"><option value="">Myself (admin)</option>${members().sort((a,b)=>a.name.localeCompare(b.name)).map(m=>`<option value="${esc(m.id)}"${UI.previewAs===m.id?' selected':''}>${esc(m.name)} (${esc(LEVELS[m.level]||m.level)})</option>`).join('')}</select>`}
+  h+=`<a class="nav" id="themeBtn">${document.documentElement.classList.contains('dark')?'Light mode':'Dark mode'}</a></div>`;
+  $('#side').innerHTML=h;
+}
+let timerTick=null;
+function renderTop(){
+  const run=lsGet('wads.timer',null);
+  $('#top').innerHTML=`<button class="btn sm hamb" id="hamb">☰</button><div class="search"><input id="gsearch" data-live="1" placeholder="Search concepts…" autocomplete="off"><div id="gres"></div></div><div class="sp"></div>${run&&T(run.task)?`<span class="chip lime" style="cursor:pointer" data-task="${esc(run.task)}">⏱ ${esc(T(run.task).title)} <span id="tclock" style="margin-left:6px"></span></span>`:''}${canCreate()?'<button class="btn pri" id="newTaskBtn">New task</button>':''}${me()?av(me().id):''}`;
+  if(run){clearInterval(timerTick);const tick=()=>{const el=$('#tclock');if(el){const s=Math.floor((Date.now()-run.start)/1000);el.textContent=Math.floor(s/3600)+':'+String(Math.floor(s/60)%60).padStart(2,'0')+':'+String(s%60).padStart(2,'0')}};tick();timerTick=setInterval(tick,1000)}
+}
+function renderBanners(){
+  let h='';
+  if(LOCAL)h+=`<div class="banner">Preview mode: changes are only saved in this browser.</div>`;
+  if(loadErr)h+=`<div class="banner warn">${esc(loadErr)}</div>`;
+  if(UI.previewAs)h+=`<div class="banner">Previewing as ${esc(mName(UI.previewAs))}. <a href="#" id="stopPrev">Stop</a></div>`;
+  $('#banners').innerHTML=h;
+}
+function render(){
+  if(!ready)return;
+  renderBanners();renderSide();renderTop();
+  const l=level();
+  let h='';
+  if(l==='none'&&!LOCAL)h=pageLink();
+  else{
+    try{h=(PAGES[UI.page]||PAGES.home)()}catch(e){console.error(e);h=`<div class="card"><h2>Something broke on this page</h2><p class="muted">${esc(e.message)}</p></div>`}
+  }
+  $('#page').innerHTML=h;
+  after.forEach(f=>{try{f()}catch(e){console.error(e)}});after=[];
+  renderDrawer();
+}
+let after=[];
+function go(p){const [a,b]=p.split(':');UI.page=a;UI.task=null;UI.param=b||'';location.hash=p;$('#side').classList.remove('open');window.scrollTo(0,0);render()}
+window.addEventListener('hashchange',()=>{const h=decodeURIComponent(location.hash.slice(1));if(!h)return;const [a,b]=h.split(':');if(a!==UI.page||(b||'')!==UI.param){UI.page=a;UI.param=b||'';render()}});
+{const h=decodeURIComponent(location.hash.slice(1));if(h){const [a,b]=h.split(':');UI.page=a;UI.param=b||''}}
+/* ---------- link screen ---------- */
+function pageLink(){
+  const req=D.linkreqs[myUid];
+  if(req)return `<div class="card" style="max-width:520px"><h2>Request sent</h2><p class="muted">You asked to be linked as <b>${esc(mName(req.member))}</b>. An admin will approve it in People and access. This page updates by itself.</p></div>`;
+  const ms=members().filter(m=>!m.claudeId&&m.status!=='inactive').sort((a,b)=>a.name.localeCompare(b.name));
+  return `<div class="card" style="max-width:520px"><h1>Welcome to WADs Workspace</h1><p class="muted">Pick your name so the app knows who you are. An admin approves the link once.</p>${ms.length?`<div class="row"><select id="linkPick" style="flex:1"><option value="">Choose your name…</option>${ms.map(m=>`<option value="${esc(m.id)}">${esc(m.name)}</option>`).join('')}</select><button class="btn pri" id="linkSend">Send request</button></div>`:'<p class="muted">No one has been added to the team directory yet. Ask an admin to add you.</p>'}</div>`;
+}
+/* ---------- charts ---------- */
+function lineChart(series,labels,opt={}){
+  const W=640,H=opt.h||200,pl=36,pr=12,pt=14,pb=26;
+  const all=series.flatMap(s=>s.values).filter(v=>v!=null);
+  const max=opt.max??Math.max(1,...all,opt.target||0);
+  const x=i=>pl+(labels.length<2?0:i*(W-pl-pr)/(labels.length-1));
+  const y=v=>pt+(H-pt-pb)*(1-v/max);
+  const cols=['var(--ink2)','#FF3EA6','#3B82F6','#2F9E44'];
+  let g=`<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto" role="img">`;
+  [0,.5,1].forEach(f=>{const v=Math.round(max*f*10)/10;g+=`<line x1="${pl}" x2="${W-pr}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)"/><text x="${pl-6}" y="${y(v)+4}" text-anchor="end" font-size="10" fill="var(--muted)">${esc(v)}${opt.unit||''}</text>`});
+  if(opt.target!=null)g+=`<line x1="${pl}" x2="${W-pr}" y1="${y(opt.target)}" y2="${y(opt.target)}" stroke="#2F9E44" stroke-dasharray="4 4"/><text x="${W-pr}" y="${y(opt.target)-4}" text-anchor="end" font-size="10" fill="#2F9E44">target ${esc(opt.target)}</text>`;
+  labels.forEach((l,i)=>{if(labels.length<=12||i%2===0)g+=`<text x="${x(i)}" y="${H-8}" text-anchor="middle" font-size="10" fill="var(--muted)">${esc(l)}</text>`});
+  series.forEach((s,si)=>{const pts=s.values.map((v,i)=>v==null?null:[x(i),y(v)]).filter(Boolean);if(!pts.length)return;g+=`<polyline fill="none" stroke="${cols[si%4]}" stroke-width="2.2" stroke-linejoin="round" points="${pts.map(p=>p.join(',')).join(' ')}"/>`;pts.forEach(p=>{g+=`<circle cx="${p[0]}" cy="${p[1]}" r="3" fill="${cols[si%4]}"/>`});});
+  g+='</svg>';
+  if(series.length>1)g+=`<div class="row small">${series.map((s,i)=>`<span class="row" style="gap:4px"><span class="dot" style="background:${cols[i%4]}"></span>${esc(s.name)}</span>`).join('')}</div>`;
+  return g;
+}
+/* ---------- pickers ---------- */
+function memberOptions(sel,levels,due,allowNone=true){
+  const ms=members().filter(m=>!levels||levels.includes(m.level)).sort((a,b)=>a.name.localeCompare(b.name));
+  let h=allowNone?'<option value="">Nobody</option>':'';
+  ms.forEach(m=>{const a=availability(m.id,due);const load=capHint(m.id);h+=`<option value="${esc(m.id)}"${sel===m.id?' selected':''}${!a.ok&&sel!==m.id?' disabled':''}>${esc(m.name)}${!a.ok?' ('+esc(a.label)+')':a.warn?' (leave pending)':''}${load?' · '+esc(load):''}</option>`});
+  return h;
+}
+function capHint(mid){const m=M(mid);if(!m||!['editor','cs','freelancer'].includes(m.level))return '';const wk=monday(today());const l=loadFor(mid,wk);const c=capFor(m,wk);return `${Math.round(l*10)/10}/${Math.round(c*10)/10} this week`}
+function capFor(m,wk){
+  let c=m.capacity??DEF_CAP[m.level]??5;let off=0;
+  for(let i=0;i<5;i++){const d=addDays(wk,i);if(holidays().includes(d)||awayOn(m.id,d,d))off++}
+  return c*(5-off)/5;
+}
+function loadFor(mid,wk){
+  const end=addDays(wk,6);let l=0;
+  tasks().forEach(t=>{if(isDone(t))return;if(t.editor===mid&&t.editDue>=wk&&t.editDue<=end)l+=effort(t);if(t.cs===mid&&t.scriptDue>=wk&&t.scriptDue<=end&&SCRIPT_ST.includes(t.status))l+=effort(t)*.5});
+  return l;
+}
+/* ---------- pages ---------- */
+const PAGES={};
+PAGES.home=function(){
+  const m=me(),l=level(),hr=hourDubai();
+  const greet=hr<12?'Good morning':hr<17?'Good afternoon':'Good evening';
+  const first=(m?.name||'there').split(' ')[0];
+  const d=dParse(today());
+  let h=`<div class="row"><div><h1>${greet}, ${esc(first)}</h1><div class="muted">${DAY[d.getUTCDay()]} ${niceY(today())} · Dubai time</div></div></div>`;
+  if(l==='client')return h+clientHome();
+  h+=`<div class="grid g3 sec">
+   <div class="card qa" data-act="leave"><div class="tile">${ICON.leave}</div><div><h3>Request leave</h3><div class="small muted">Book time off</div></div></div>
+   <div class="card qa" data-act="invoice"><div class="tile">${ICON.invoice}</div><div><h3>Submit an invoice</h3><div class="small muted">Editors and freelancers, reviewed by ops</div></div></div>
+   <div class="card qa" data-act="bday"><div class="tile">${ICON.cake}</div><div><h3>Add your birthday</h3><div class="small muted">Day and month only</div></div></div></div>`;
+  const mine=visibleTasks().filter(t=>m&&involves(t,m.id)&&!isDone(t));
+  const od=mine.filter(t=>dueOf(t)&&dueOf(t)<today()).length,dt=mine.filter(t=>dueOf(t)===today()).length;
+  const wk=monday(today()),we=addDays(wk,6);
+  const scr=tasks().filter(t=>m&&t.cs===m.id&&t.scriptDue>=wk&&t.scriptDue<=we);
+  const scrOk=scr.filter(t=>!SCRIPT_ST.includes(t.status)).length;
+  const delW=tasks().filter(t=>m&&involves(t,m.id)&&deliveredOn(t)>=wk&&deliveredOn(t)<=we).length;
+  const bad=tasks().filter(t=>m&&t.cs===m.id&&!isDone(t)&&nameCheck(t)).length;
+  h+=`<h2 class="sec">Your week</h2><div class="grid g4 sec" style="margin-top:10px">
+   <div class="card"><div class="small muted">Overdue</div><div class="stat" style="color:${od?'var(--red)':'inherit'}">${od}</div></div>
+   <div class="card"><div class="small muted">Due today</div><div class="stat">${dt}</div></div>
+   <div class="card"><div class="small muted">Scripts approved this week</div><div class="stat">${scrOk}/${scr.length}</div></div>
+   <div class="card"><div class="small muted">${l==='editor'||l==='freelancer'?'Delivered this month':'Delivered this week'}</div><div class="stat">${l==='editor'||l==='freelancer'?(()=>{const r=payRows(monthKey(today())).find(r=>r.mid===m?.id);return r?`${r.count} · $${r.owed}`:'0'})():delW}</div>${bad?`<div class="small" style="color:var(--amber)">${bad} concept name${bad>1?'s':''} to fix</div>`:''}</div></div>`;
+  const ts=tools();
+  h+=`<div class="lab sec small muted" style="letter-spacing:.14em;text-transform:uppercase;font-weight:600">Your tools</div><div class="grid g4" style="margin-top:8px">${ts.map(t=>`<div class="card"><div class="row"><div class="tile">${ICON.tool}</div><div class="sp"></div><span class="chip">${esc(t.owner||'')}</span></div><h3 style="margin-top:10px">${esc(t.name)}</h3><div class="small muted">${esc(t.desc||'')}</div>${safeUrl(t.url)?`<a class="small" href="${esc(safeUrl(t.url))}" target="_blank" rel="noopener" style="font-weight:600;display:inline-block;margin-top:6px">Open ↗</a>`:'<div class="hint" style="margin-top:6px">No link yet</div>'}</div>`).join('')}</div>`;
+  const off=(a,b)=>leaves().filter(x=>x.status==='approved'&&x.from<=b&&x.to>=a);
+  const span=(x,a,b)=>{const f=x.from<a?a:x.from,t=x.to>b?b:x.to;if(f===a&&t===b&&daysBetween(a,b)>=4)return 'all week';const fd=DAY[dow(f)],td=DAY[dow(t)];return f===t?fd:fd+'–'+td};
+  const nw=addDays(wk,7);
+  const offCard=(title,a,b)=>{const xs=off(a,b);return `<div class="card"><h3>${title}</h3>${xs.length?xs.map(x=>`<div class="row" style="margin-top:8px">${av(x.member)}<span>${esc(mName(x.member))}</span><div class="sp"></div><span class="chip off">Off</span><span class="small muted">${esc(a===b?'':span(x,a,b))}</span></div>`).join(''):'<div class="small muted" style="margin-top:8px">Everyone\'s in</div>'}</div>`};
+  h+=`<div class="lab sec small muted" style="letter-spacing:.14em;text-transform:uppercase;font-weight:600">Who's off</div><div class="grid g3" style="margin-top:8px">${offCard('Today',today(),today())}${offCard('This week',wk,addDays(wk,4))}${offCard('Next week',nw,addDays(nw,4))}</div>`;
+  const bd=members().filter(x=>x.birthday).filter(x=>{for(let i=0;i<7;i++){if(addDays(wk,i).slice(5)===x.birthday)return true}return false});
+  if(bd.length)h+=`<div class="card sec">🎂 Birthdays this week: ${bd.map(x=>esc(x.name)+' ('+esc(nice('2026-'+x.birthday))+')').join(', ')}</div>`;
+  h+=teamOverview();
+  return h;
+};
+function teamOverview(){
+  const ts=visibleTasks(),open=ts.filter(t=>!isDone(t)),t0=today(),t7=addDays(t0,7),tm7=addDays(t0,-7);
+  const od=open.filter(t=>dueOf(t)&&dueOf(t)<t0);
+  const awayTasks=open.filter(t=>[t.cs,t.editor,...(t.assignees||[])].some(x=>x&&!availability(x,dueOf(t)).ok));
+  let h=`<h2 class="sec">Team overview</h2>`;
+  if(awayTasks.length)h+=`<div class="banner err" style="border-radius:10px;margin-top:10px">${awayTasks.length} open task${awayTasks.length>1?'s are':' is'} assigned to someone who's away or inactive: ${awayTasks.slice(0,6).map(t=>`<a href="#" data-task="${esc(t.id)}">${esc(t.title)}</a>`).join(', ')}${awayTasks.length>6?'…':''}</div>`;
+  h+=`<div class="grid g4" style="margin-top:10px">
+   <div class="card"><div class="small muted">Open</div><div class="stat">${open.length}</div></div>
+   <div class="card"><div class="small muted">Overdue</div><div class="stat" style="color:${od.length?'var(--red)':'inherit'}">${od.length}</div></div>
+   <div class="card"><div class="small muted">Due in 7 days</div><div class="stat">${open.filter(t=>dueOf(t)>=t0&&dueOf(t)<=t7).length}</div></div>
+   <div class="card"><div class="small muted">Delivered in 7 days</div><div class="stat">${ts.filter(t=>deliveredOn(t)>tm7).length}</div></div>
+   <div class="card" style="cursor:pointer" data-go="uploads"><div class="small muted">Ready to upload</div><div class="stat">${ts.filter(t=>t.status==='Ready to upload').length}</div></div>
+   <div class="card"><div class="small muted">Footage in Review</div><div class="stat">${ts.filter(t=>t.status==='Footage in Review').length}</div></div></div>`;
+  const wk=monday(t0),we=addDays(wk,6);
+  const bs=brands().filter(b=>projects().some(p=>p.code===b.code&&!p.archived));
+  h+=`<div class="grid g2 sec"><div class="card"><h3>Brands this week</h3><div class="small muted">Delivered against the weekly target</div><table style="margin-top:8px">${bs.map(b=>{const n=ts.filter(t=>P(t.projectId)?.code===b.code&&deliveredOn(t)>=wk&&deliveredOn(t)<=we).length;const tg=b.target||5;return `<tr><td>${esc(b.name)}</td><td style="width:45%"><div class="bar"><i style="width:${Math.min(100,n/tg*100)}%"></i></div></td><td class="${n>=tg?'ok':''}" style="text-align:right">${n}/${tg}</td></tr>`}).join('')||'<tr><td class="muted">No active projects</td></tr>'}</table></div>`;
+  h+=`<div class="card"><h3>Overdue</h3>${od.length?`<table style="margin-top:8px">${od.sort((a,b)=>dueOf(a).localeCompare(dueOf(b))).slice(0,10).map(t=>`<tr class="click" data-task="${esc(t.id)}"><td class="mono">${esc(t.title)}</td><td><span class="chip">${esc(t.status)}</span></td><td class="small" style="color:var(--red)">${esc(nice(dueOf(t)))}</td></tr>`).join('')}</table>`:'<div class="muted small" style="margin-top:8px">Nothing overdue</div>'}</div></div>`;
+  const ps=projects().filter(p=>!p.archived).sort((a,b)=>a.id.localeCompare(b.id));
+  h+=`<div class="card sec"><h3>Projects</h3><table style="margin-top:8px">${ps.map(p=>{const pt=ts.filter(t=>t.projectId===p.id);const dn=pt.filter(isDone).length;const strip=ST.map(s=>{const n=pt.filter(t=>t.status===s).length;return n?`<i title="${esc(s)}: ${n}" style="display:block;height:8px;flex:${n};background:${ST_COL[s]}"></i>`:''}).join('');return `<tr class="click" data-go="project:${esc(p.id)}"><td class="mono" style="width:90px">${esc(p.id)}</td><td>${esc(brandName(p.code))}</td><td style="width:40%"><div style="display:flex;border-radius:4px;overflow:hidden">${strip}</div></td><td style="text-align:right">${pct(dn,pt.length)??0}%</td></tr>`}).join('')||'<tr><td class="muted">No projects yet. Run the Notion import in Integrations.</td></tr>'}</table></div>`;
+  const load=members().filter(m=>['editor','cs','freelancer'].includes(m.level)&&m.status!=='inactive').map(m=>({m,n:ts.filter(t=>!isDone(t)&&(t.editor===m.id||t.cs===m.id)).length})).sort((a,b)=>b.n-a.n);
+  const coming=ts.filter(t=>!isDone(t)&&dueOf(t)>=t0&&dueOf(t)<=t7).sort((a,b)=>dueOf(a).localeCompare(dueOf(b))).slice(0,10);
+  h+=`<div class="grid g2 sec"><div class="card"><h3>Workload</h3><table style="margin-top:8px">${load.map(x=>`<tr><td>${av(x.m.id)} ${esc(x.m.name)}</td><td class="small muted">${esc(LEVELS[x.m.level])}</td><td style="text-align:right">${x.n} open</td><td class="small muted">${esc(capHint(x.m.id))}</td></tr>`).join('')||'<tr><td class="muted">Add people in People and access</td></tr>'}</table></div><div class="card"><h3>Coming up</h3><table style="margin-top:8px">${coming.map(t=>`<tr class="click" data-task="${esc(t.id)}"><td class="mono">${esc(t.title)}</td><td class="small">${esc(nice(dueOf(t)))}</td></tr>`).join('')||'<tr><td class="muted">Nothing due this week</td></tr>'}</table></div></div>`;
+  return h;
+}
+function clientHome(){
+  const ts=visibleTasks().filter(isDone).sort((a,b)=>deliveredOn(b).localeCompare(deliveredOn(a))).slice(0,30);
+  return `<div class="card sec"><h2>Your latest concepts</h2><table style="margin-top:8px">${ts.map(t=>`<tr><td class="mono">${esc(t.title)}</td><td>${esc(brandName(P(t.projectId)?.code))}</td><td class="small">${esc(nice(deliveredOn(t)))}</td><td>${safeUrl(t.frameLink)?`<a href="${esc(safeUrl(t.frameLink))}" target="_blank" rel="noopener">Frame ↗</a>`:''}</td></tr>`).join('')||'<tr><td class="muted">Nothing delivered yet</td></tr>'}</table></div>`;
+}
+PAGES.mytasks=function(){
+  const m=me();if(!m)return '<div class="empty">Link your account first.</div>';
+  const ts=visibleTasks().filter(t=>involves(t,m.id)&&!isDone(t));
+  const t0=today(),t7=addDays(t0,7);
+  const g={Overdue:[],Today:[],'Next 7 days':[],Later:[],'No due date':[]};
+  ts.forEach(t=>{const d=dueOf(t);if(!d)g['No due date'].push(t);else if(d<t0)g.Overdue.push(t);else if(d===t0)g.Today.push(t);else if(d<=t7)g['Next 7 days'].push(t);else g.Later.push(t)});
+  let h=`<h1>My tasks</h1><div class="muted">${ts.length} open across all brands</div>`;
+  for(const [k,v] of Object.entries(g)){if(!v.length)continue;h+=`<div class="card sec"><h3>${k} <span class="muted">${v.length}</span></h3>${taskTable(v.sort((a,b)=>(dueOf(a)||'9').localeCompare(dueOf(b)||'9')))}</div>`}
+  if(!ts.length)h+='<div class="empty card sec">Nothing open. Nice.</div>';
+  return h;
+};
+function taskTable(ts,opt={}){
+  return `<div class="tw"><table><tr><th>Concept</th><th>Project</th><th>Status</th><th>Priority</th><th>Due</th><th>People</th></tr>${ts.map(t=>`<tr class="click" data-task="${esc(t.id)}"><td class="mono">${esc(t.title)}${nameCheck(t)?' <span class="chip off" title="'+esc(nameCheck(t))+'">Name</span>':''}</td><td class="small">${esc(t.projectId||'')}</td><td>${statusChip(t.status)}</td><td>${prioChip(t.priority)}</td><td class="small" style="${dueOf(t)&&dueOf(t)<today()&&!isDone(t)?'color:var(--red)':''}">${esc(nice(dueOf(t)))}</td><td>${[t.cs,t.editor].filter(Boolean).map(x=>av(x)).join(' ')}</td></tr>`).join('')}</table></div>`;
+}
+const statusChip=s=>`<span class="chip"><span class="dot" style="background:${ST_COL[s]||'#999'};margin-right:5px"></span>${esc(s||'')}</span>`;
+const prioChip=p=>p&&p!=='normal'?`<span class="chip pri-${esc(p)}">${esc(p)}</span>`:'';
+PAGES.inbox=function(){
+  const m=me();if(!m)return '<div class="empty">Link your account first.</div>';
+  const items=D.notifs[m.id]?.items||[];
+  const mine=visibleTasks().filter(t=>involves(t,m.id)&&!isDone(t));
+  const t0=today(),t1=addDays(t0,1);
+  const rem=[['Overdue',mine.filter(t=>dueOf(t)&&dueOf(t)<t0)],['Due today',mine.filter(t=>dueOf(t)===t0)],['Due tomorrow',mine.filter(t=>dueOf(t)===t1)]];
+  let h=`<div class="row"><h1>Inbox</h1><div class="sp"></div>${items.some(x=>!x.read)?'<button class="btn" id="markRead">Mark all as read</button>':''}</div>`;
+  h+=`<div class="card sec"><h3>Reminders</h3>${rem.map(([k,v])=>v.length?`<div style="margin-top:8px"><b>${k}</b>: ${v.map(t=>`<a href="#" data-task="${esc(t.id)}" class="mono">${esc(t.title)}</a>`).join(', ')}</div>`:'').join('')||'<div class="muted small" style="margin-top:6px">No reminders</div>'}</div>`;
+  h+=`<div class="card sec"><h3>Notifications</h3>${items.length?items.map(x=>`<div class="row" style="padding:8px 0;border-bottom:1px solid var(--line);${x.read?'opacity:.6':''}">${x.read?'':'<span class="dot" style="background:var(--pink)"></span>'}<span${x.taskId?` data-task="${esc(x.taskId)}" style="cursor:pointer"`:''}>${esc(x.text)}</span><div class="sp"></div><span class="small muted">${esc(isoDay(x.at)?nice(isoDay(x.at)):'')}</span></div>`).join(''):'<div class="muted small" style="margin-top:6px">No notifications yet</div>'}</div>`;
+  return h;
+};
+/* ---------- projects ---------- */
+PAGES.projects=function(){
+  const ps=projects().sort((a,b)=>a.code===b.code?(b.batch||0)-(a.batch||0):brandName(a.code).localeCompare(brandName(b.code)));
+  const show=UI.tab.projArch?ps:ps.filter(p=>!p.archived);
+  return `<div class="row"><h1>All projects</h1><div class="sp"></div><label class="small row"><input type="checkbox" id="projArch" ${UI.tab.projArch?'checked':''}> Show archived</label>${canCreate()?'<button class="btn pri" id="newProj">New project</button>':''}</div>
+  <div class="card sec tw"><table><tr><th>Batch</th><th>Brand</th><th>Month</th><th>Open</th><th>Delivered</th><th>Targets</th><th>Due</th></tr>${show.map(p=>{const pt=tasks().filter(t=>t.projectId===p.id);return `<tr class="click" data-go="project:${esc(p.id)}"><td class="mono"><span class="dot" style="background:${esc(p.color||'#CBFF3D')}"></span> ${esc(p.id)}${p.archived?' <span class="chip">archived</span>':''}</td><td>${esc(brandName(p.code))}</td><td>${esc(p.month||'')}</td><td>${pt.filter(t=>!isDone(t)).length}</td><td>${pt.filter(isDone).length}</td><td class="small">${TYPES.filter(k=>p.targets?.[k]).map(k=>`${k} ${pt.filter(t=>typeOf(t)===k).length}/${p.targets[k]}`).join(' · ')}</td><td class="small">${esc(nice(p.due))}</td></tr>`}).join('')||'<tr><td class="muted" colspan="7">No projects yet. Run the Notion import in Integrations, or create one.</td></tr>'}</table></div>`;
+};
+PAGES.project=function(){
+  const p=P(UI.param);if(!p)return '<div class="empty">Project not found.</div>';
+  const f=UI.filters;
+  let ts=visibleTasks().filter(t=>t.projectId===p.id);
+  if(f.q)ts=ts.filter(t=>t.title.toLowerCase().includes(f.q.toLowerCase()));
+  if(f.who)ts=ts.filter(t=>involves(t,f.who));
+  if(f.prio)ts=ts.filter(t=>t.priority===f.prio);
+  if(f.type)ts=ts.filter(t=>typeOf(t)===f.type);
+  if(f.creator)ts=ts.filter(t=>t.creator===f.creator);
+  const all=ts;
+  if(!f.done&&UI.view!=='calendar')ts=ts.filter(t=>!isDone(t)||UI.view==='board');
+  const views=['board','list','calendar','timeline','docs'];
+  let h=`<div class="row"><span class="dot" style="background:${esc(p.color||'#CBFF3D')};width:14px;height:14px"></span><h1>${esc(brandName(p.code))} batch ${esc(p.batch)}</h1><span class="chip mono">${esc(p.id)}</span>${p.month?`<span class="chip">${esc(p.month)}</span>`:''}<div class="sp"></div>${isAdmin()?'<button class="btn" id="projSettings">Settings</button>':''}</div>`;
+  if(p.desc)h+=`<div class="muted" style="margin-top:4px">${esc(p.desc)}</div>`;
+  const tg=TYPES.filter(k=>p.targets?.[k]);
+  if(tg.length)h+=`<div class="row small" style="margin-top:8px">${tg.map(k=>{const n=all.filter(t=>typeOf(t)===k).length;return `<span class="chip">${k} ${n}/${p.targets[k]}</span>`}).join('')}</div>`;
+  h+=`<div class="tabs">${views.map(v=>`<div class="tab${UI.view===v?' on':''}" data-view="${v}">${v[0].toUpperCase()+v.slice(1)}</div>`).join('')}</div>`;
+  if(UI.view!=='docs')h+=`<div class="row" style="margin-bottom:12px"><input id="fq" placeholder="Search" value="${esc(f.q||'')}" style="width:160px"><select id="fwho"><option value="">Anyone</option>${members().filter(m=>m.level!=='client').map(m=>`<option value="${esc(m.id)}"${f.who===m.id?' selected':''}>${esc(m.name)}</option>`).join('')}</select><select id="ftype"><option value="">Any type</option>${TYPES.map(k=>`<option${f.type===k?' selected':''}>${k}</option>`).join('')}</select><select id="fprio"><option value="">Any priority</option>${PRIOS.map(k=>`<option${f.prio===k?' selected':''}>${k}</option>`).join('')}</select><select id="fcreator"><option value="">Any creator</option>${Object.entries(D.creators).sort((a,b)=>(a[1].name||'').localeCompare(b[1].name||'')).map(([id,c])=>`<option value="${esc(id)}"${f.creator===id?' selected':''}>${esc(c.name)}</option>`).join('')}</select>${UI.view!=='board'?`<label class="small row"><input type="checkbox" id="fdone" ${f.done?'checked':''}> Show done</label>`:`<label class="small row"><input type="checkbox" id="fempty" ${UI.showEmpty?'checked':''}> Show empty columns</label>`}<div class="sp"></div>${canCreate()?`<button class="btn" id="addSeveral">Add several</button><button class="btn pri" id="addOne">Add concept</button>`:''}</div>`;
+  if(UI.view==='board')h+=boardView(p,ts);
+  if(UI.view==='list')h+=listView(ts);
+  if(UI.view==='calendar')h+=calView(ts);
+  if(UI.view==='timeline')h+=ganttView(ts);
+  if(UI.view==='docs')h+=`<div class="card"><h3>Project notes</h3><div class="small muted">Research, brief and links for this batch. Plain text.</div><textarea id="projDoc" style="min-height:360px;margin-top:8px" ${canCreate()?'':'readonly'}>${esc(p.doc||'')}</textarea>${canCreate()?'<button class="btn pri" id="saveDoc" style="margin-top:8px">Save</button>':''}</div>`;
+  return h;
+};
+function card(t){
+  const p=P(t.projectId);const age=stageAgeDays(t);const tgt=targetDays(p,t.status);
+  const away=[t.cs,t.editor,...(t.assignees||[])].filter(x=>x&&!availability(x,dueOf(t)).ok);
+  const blocked=t.waitingOn&&T(t.waitingOn)&&!isDone(T(t.waitingOn));
+  const ty=typeOf(t);
+  const noFootage=!EDIT_ONLY.includes(ty)&&ST.indexOf(t.status)>=ST.indexOf('Tracking creators')&&!isDone(t)&&!t.rawFootage;
+  const cr=t.creator&&D.creators[t.creator]?.name;
+  const subs=(t.subtasks||[]);
+  return `<div class="tcard" draggable="${isDone(t)&&level()==='freelancer'?'false':'true'}" data-task="${esc(t.id)}" data-drag="${esc(t.id)}">
+   <div class="row" style="gap:4px">${prioChip(t.priority)}${away.map(x=>`<span class="chip red">${esc(mName(x).split(' ')[0])} away</span>`).join('')}${nameCheck(t)?`<span class="chip off" title="${esc(nameCheck(t))}">Name</span>`:''}${blocked?'<span class="chip red">Blocked</span>':''}${noFootage?'<span class="chip off">No footage link</span>':''}</div>
+   <div class="t">${esc(t.title)}</div>
+   <div class="meta">${ty?`<span class="chip">${esc(ty)}</span>`:''}${!EDIT_ONLY.includes(ty)?`<span>${cr?esc(cr):'No creator'}</span>`:''}${age!=null&&!isDone(t)?`<span style="color:${tgt&&age>tgt?'var(--red)':tgt&&age>=tgt*.75?'var(--amber)':'inherit'}">${age}d in status</span>`:''}</div>
+   <div class="meta">${t.scriptDue?`<span>Script ${esc(nice(t.scriptDue))}</span>`:''}${t.editDue?`<span>Edit ${esc(nice(t.editDue))}</span>`:''}${t.revisions?`<span>↺ ${t.revisions}</span>`:''}${subs.length?`<span>☑ ${subs.filter(s=>s.done).length}/${subs.length}</span>`:''}${(t.comments||[]).length?`<span>💬 ${(t.comments||[]).length}</span>`:''}<div class="sp"></div>${[t.cs,t.editor].filter(Boolean).map(x=>av(x)).join('')}</div></div>`;
+}
+function boardView(p,ts){
+  let cols=ST;
+  const hide=ST.length>10&&!UI.showEmpty;
+  return `<div class="board">${cols.map(s=>{const cs=ts.filter(t=>t.status===s);if(hide&&!cs.length)return '';const show=s==='Delivered'?cs.sort((a,b)=>deliveredOn(b).localeCompare(deliveredOn(a))).slice(0,25):cs;return `<div class="col" data-drop="${esc(s)}"><h3><span class="dot" style="background:${ST_COL[s]}"></span>${esc(s)}<span class="muted">${cs.length}</span></h3>${show.map(card).join('')}${s==='Delivered'&&cs.length>25?`<div class="small muted">+${cs.length-25} more (List view)</div>`:''}</div>`}).join('')}</div>`;
+}
+function listView(ts){
+  const sk=UI.sort.list||'due';
+  const sorter={due:(a,b)=>(dueOf(a)||'9').localeCompare(dueOf(b)||'9'),name:(a,b)=>a.title.localeCompare(b.title,undefined,{numeric:true}),prio:(a,b)=>PRIOS.indexOf(a.priority||'normal')-PRIOS.indexOf(b.priority||'normal')}[sk];
+  let h='';
+  ST.forEach(s=>{const cs=ts.filter(t=>t.status===s).sort(sorter);if(!cs.length)return;
+    h+=`<div class="card" style="margin-bottom:12px"><h3>${statusChip(s)} <span class="muted">${cs.length}</span></h3><div class="tw"><table style="margin-top:6px"><tr><th class="s" data-sort="name">Concept</th><th>Status</th><th class="s" data-sort="prio">Priority</th><th>Creator</th><th class="s" data-sort="due">Script due</th><th>Edit due</th><th>CS</th><th>Editor</th></tr>${cs.map(t=>`<tr><td class="mono" style="cursor:pointer" data-task="${esc(t.id)}">${esc(t.title)}</td><td><select data-inl="status" data-id="${esc(t.id)}">${ST.map(x=>`<option${x===t.status?' selected':''}>${esc(x)}</option>`).join('')}</select></td><td><select data-inl="priority" data-id="${esc(t.id)}">${PRIOS.map(x=>`<option${x===(t.priority||'normal')?' selected':''}>${x}</option>`).join('')}</select></td><td class="small">${esc(D.creators[t.creator]?.name||'')}</td><td class="small">${esc(nice(t.scriptDue))}</td><td class="small">${esc(nice(t.editDue))}</td><td>${t.cs?av(t.cs):''}</td><td>${t.editor?av(t.editor):''}</td></tr>`).join('')}</table></div></div>`});
+  return h||'<div class="empty card">No concepts match.</div>';
+}
+function calView(ts){
+  const [y,m]=UI.calMonth.split('-').map(Number);
+  const first=`${UI.calMonth}-01`;const start=monday(first);
+  let h=`<div class="row" style="margin-bottom:8px"><button class="btn sm" data-cal="-1">‹</button><h3>${MON[m-1]} ${y}</h3><button class="btn sm" data-cal="1">›</button><span class="small muted">Edit due dates (script due if no edit date). Drag a concept to another day.</span></div><div class="cal">${['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].map(d=>`<div class="small muted" style="padding:2px 4px;font-weight:600">${d}</div>`).join('')}`;
+  for(let i=0;i<42;i++){const d=addDays(start,i);if(i>=35&&d.slice(0,7)!==UI.calMonth)break;const evs=ts.filter(t=>(t.editDue||t.scriptDue)===d);
+    h+=`<div class="d${holidays().includes(d)?' hol':''}${d===today()?' today':''}" data-calday="${d}" style="${d.slice(0,7)!==UI.calMonth?'opacity:.45':''}"><b>${+d.slice(8)}</b>${evs.slice(0,5).map(t=>`<div class="ev" draggable="true" data-calt="${esc(t.id)}" data-task="${esc(t.id)}" style="border-left:3px solid ${ST_COL[t.status]}">${esc(t.title.replace(/^WAD_/,''))}</div>`).join('')}${evs.length>5?`<div class="small muted">+${evs.length-5}</div>`:''}</div>`}
+  return h+'</div>';
+}
+function ganttView(ts){
+  const list=ts.filter(t=>!isDone(t)).sort((a,b)=>(a.assigned||a.created||'').localeCompare(b.assigned||b.created||'')).slice(0,60);
+  const start=addDays(monday(today()),-14),days=56;
+  let h=`<div class="small muted" style="margin-bottom:8px">From assigned date to edit due date. Red stripes mark days an assigned person is on leave.</div><div class="card tw"><div class="gantt" style="grid-template-columns:200px repeat(${days},minmax(12px,1fr));min-width:900px">`;
+  h+=`<div></div>`;for(let i=0;i<days;i++){const d=addDays(start,i);h+=`<div class="small muted" style="font-size:9px;text-align:center;${d===today()?'background:var(--lime);color:#17151D':''}">${dow(d)===1?+d.slice(8):''}</div>`}
+  list.forEach(t=>{const a=t.assigned||t.created||today(),b=t.editDue||t.scriptDue||a;
+    h+=`<div class="mono small" style="padding:3px 6px;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis" data-task="${esc(t.id)}">${esc(t.title)}</div>`;
+    for(let i=0;i<days;i++){const d=addDays(start,i);const inb=d>=a&&d<=b;const off=inb&&[t.cs,t.editor].some(x=>x&&awayOn(x,d,d));h+=`<div style="padding:3px 0">${inb?`<div class="gb" style="${off?'background:repeating-linear-gradient(45deg,var(--red),var(--red) 3px,transparent 3px,transparent 6px)':''};border-radius:${d===a?'4px 0 0 4px':d===b?'0 4px 4px 0':'0'}"></div>`:''}</div>`}});
+  return h+`</div>${!list.length?'<div class="empty">No open concepts with dates.</div>':''}</div>`;
+}
+/* ---------- task drawer ---------- */
+function renderDrawer(){
+  const t=UI.task&&T(UI.task);
+  if(!t){$('#drawer').innerHTML='';return}
+  const l=level(),edit=l!=='client',full=canReassign();
+  const ro=edit?'':'disabled';
+  const ty=typeOf(t),p=P(t.projectId);
+  const crs=Object.entries(D.creators).sort((a,b)=>(a[1].name||'').localeCompare(b[1].name||''));
+  const hist=t.history||[];
+  const dur={};hist.forEach((x,i)=>{const end=hist[i+1]?new Date(hist[i+1].at):new Date();dur[x.s]=(dur[x.s]||0)+(end-new Date(x.at))/864e5});
+  const re={};hist.forEach(x=>re[x.s]=(re[x.s]||0)+1);
+  const mx=Math.max(1,...Object.values(dur));
+  const away=[t.cs,t.editor,...(t.assignees||[])].filter(x=>x&&!availability(x,dueOf(t)).ok);
+  const run=lsGet('wads.timer',null);
+  const mins=(t.time||[]).reduce((a,b)=>a+(b.mins||0),0);
+  const sel=(field,opts)=>`<select data-f="${field}" ${ro}>${opts}</select>`;
+  const inp=(field,type='text',v)=>`<input type="${type}" data-f="${field}" value="${esc(v??t[field]??'')}" ${ro}>`;
+  let h=`<div class="drawer"><div class="row"><span class="chip mono">${esc(t.projectId||'')}</span>${ty?`<span class="chip">${esc(ty)}</span>`:''}${t.notionUrl&&safeUrl(t.notionUrl)?`<a class="small" href="${esc(safeUrl(t.notionUrl))}" target="_blank" rel="noopener">Notion ↗</a>`:''}<div class="sp"></div>${isAdmin()?'<button class="btn sm danger" id="delTask">Delete</button>':''}<button class="btn sm" id="closeDrawer">Close</button></div>
+  <input data-f="title" value="${esc(t.title)}" ${full?'':'disabled'} class="mono" style="width:100%;font-size:16px;font-weight:700;margin-top:12px">
+  ${nameCheck(t)?`<div class="small" style="color:var(--amber);margin-top:4px">Name check: ${esc(nameCheck(t))}</div>`:''}
+  ${away.length?`<div class="banner err" style="border-radius:8px;margin-top:10px">${away.map(x=>esc(availability(x,dueOf(t)).msg.replace("Can't assign: ",''))).join('<br>')}</div>`:''}
+  ${t.notionId?'<div class="hint" style="margin-top:6px">Imported from Notion. Re-imports update Notion fields; status changes here aren\'t written back to Notion.</div>':''}
+  <div class="kv" style="margin-top:14px">
+   <span>Status</span>${sel('status',ST.map(s=>`<option${s===t.status?' selected':''}>${esc(s)}</option>`).join(''))}
+   <span>Priority</span>${sel('priority',PRIOS.map(s=>`<option${s===(t.priority||'normal')?' selected':''}>${s}</option>`).join(''))}
+   <span>Type</span>${sel('type',['',...TYPES].map(s=>`<option${s===ty?' selected':''}>${s}</option>`).join(''))}
+   <span>Strategist (CS)</span><select data-assign="cs" ${full?'':'disabled'}>${memberOptions(t.cs,['cs','admin'],t.scriptDue)}</select>
+   <span>Editor</span><select data-assign="editor" ${full?'':'disabled'}>${memberOptions(t.editor,['editor','freelancer'],t.editDue)}</select>
+   ${!EDIT_ONLY.includes(ty)?`<span>Creator</span><select data-f="creator" ${full?'':'disabled'}><option value="">No creator</option>${crs.map(([id,c])=>`<option value="${esc(id)}"${t.creator===id?' selected':''}>${esc(c.name)}${c.stage?' · '+esc(c.stage):''}</option>`).join('')}</select>`:''}
+   <span>Difficulty</span>${sel('difficulty',Object.keys(DIFF).map(s=>`<option${s===(t.difficulty||'Normal')?' selected':''}>${s}</option>`).join(''))}
+   <span>Assigned</span>${inp('assigned','date')}
+   <span>Script due</span>${inp('scriptDue','date')}
+   <span>Edit started</span>${inp('editStarted','date')}
+   <span>Edit due</span>${inp('editDue','date')}
+   <span>Delivered</span><div class="small">${t.firstDelivered?esc(niceY(t.firstDelivered))+(t.timesDelivered>1?` (delivered ${t.timesDelivered} times)`:''):'Not yet'} · Revisions: ${t.revisions||0}</div>
+   <span>Script link</span>${inp('scriptLink','url')}
+   <span>Frame link</span>${inp('frameLink','url')}
+   <span>Raw footage</span>${inp('rawFootage','url')}
+  </div>
+  <div class="hint">Raw footage = the Playbook share link, never the creator drop link.</div>
+  <div class="row small" style="margin-top:6px">${['scriptLink','frameLink','rawFootage'].map(k=>safeUrl(t[k])?`<a href="${esc(safeUrl(t[k]))}" target="_blank" rel="noopener">${{scriptLink:'Script',frameLink:'Frame.io',rawFootage:'Playbook'}[k]} ↗</a>`:'').join(' ')}</div>`;
+  if(isAdmin()&&!EDIT_ONLY.includes(ty))h+=`<h3 class="sec">Creator payment</h3><div class="kv" style="margin-top:8px"><span>Creator price ($)</span>${inp('creatorPrice','number')}<span>Invoiced</span><input type="checkbox" data-fc="invoiced" ${t.invoiced?'checked':''}><span>Creator paid</span><input type="checkbox" data-fc="creatorPaid" ${t.creatorPaid?'checked':''}></div>`;
+  if(isAdmin())h+=`<h3 class="sec">Editor pay</h3><div class="kv" style="margin-top:8px"><span>Editor price ($)</span><input type="number" data-f="editorPrice" value="${esc(t.editorPrice??'')}" placeholder="${esc(M(t.editor)?.rate??80)} (default)"><span>Editor paid</span><input type="checkbox" data-fc="editorPaid" ${t.editorPaid?'checked':''}><span>Payment batch</span>${inp('paymentBatch')}</div>`;
+  h+=`<h3 class="sec">Description</h3><textarea data-f="desc" ${ro}>${esc(t.desc||'')}</textarea>`;
+  h+=`<h3 class="sec">Subtasks</h3>${(t.subtasks||[]).map((s,i)=>`<div class="row" style="margin-top:6px"><input type="checkbox" data-sub="${i}" ${s.done?'checked':''} ${ro}><span style="${s.done?'text-decoration:line-through;opacity:.6':''}">${esc(s.text)}</span>${s.who?av(s.who):''}<div class="sp"></div>${edit?`<button class="btn sm" data-subdel="${i}">×</button>`:''}</div>`).join('')}${edit?`<div class="row" style="margin-top:6px"><input id="subText" placeholder="Add a subtask" style="flex:1"><select id="subWho">${memberOptions('',null,dueOf(t))}</select><button class="btn sm" id="subAdd">Add</button></div>`:''}`;
+  const others=tasks().filter(x=>x.projectId===t.projectId&&x.id!==t.id&&!isDone(x));
+  h+=`<h3 class="sec">Waiting on</h3><select data-f="waitingOn" ${ro}><option value="">Nothing</option>${others.map(x=>`<option value="${esc(x.id)}"${t.waitingOn===x.id?' selected':''}>${esc(x.title)}</option>`).join('')}</select>`;
+  h+=`<h3 class="sec">Time</h3><div class="row" style="margin-top:6px"><span>${Math.floor(mins/60)}h ${mins%60}m logged</span><div class="sp"></div>${edit?(run&&run.task===t.id?'<button class="btn sm lime" id="timerStop">Stop timer</button>':'<button class="btn sm" id="timerStart">Start timer</button>'):''}</div>`;
+  h+=`<h3 class="sec">Time in each status</h3>${Object.keys(dur).length?ST.filter(s=>dur[s]).map(s=>`<div class="row small" style="margin-top:4px"><span style="width:150px">${esc(s)}${re[s]>1?` <span class="muted">×${re[s]}</span>`:''}</span><div class="bar" style="flex:1"><i style="width:${dur[s]/mx*100}%;background:${ST_COL[s]}"></i></div><span style="width:50px;text-align:right">${dur[s]<1?Math.round(dur[s]*24)+'h':Math.round(dur[s]*10)/10+'d'}</span></div>`).join(''):'<div class="small muted">No history yet</div>'}${t.histFromImport?'<div class="hint">History starts at the Notion import.</div>':''}`;
+  h+=`<h3 class="sec">Comments</h3>${(t.comments||[]).map(c=>`<div style="margin-top:8px;padding:8px;background:var(--soft);border-radius:8px"><div class="row small">${av(c.by)}<b>${esc(mName(c.by)||'Someone')}</b><span class="muted">${esc(nice(isoDay(c.at)))}</span></div><div style="margin-top:4px;white-space:pre-wrap">${esc(c.text)}</div></div>`).join('')}${edit||level()==='client'?`<textarea id="cText" placeholder="Write a comment. Use @Name to mention someone." style="margin-top:8px"></textarea><button class="btn pri sm" id="cSend" style="margin-top:6px">Comment</button>`:''}`;
+  h+=`<h3 class="sec">Activity</h3>${[...(t.activity||[])].reverse().slice(0,25).map(a=>`<div class="small" style="margin-top:4px"><b>${esc(mName(a.by)||'Someone')}</b> ${esc(a.text)} <span class="muted">${esc(nice(isoDay(a.at)))}</span></div>`).join('')}</div>`;
+  $('#drawer').innerHTML=h;
+}
+/* ---------- planner ---------- */
+PAGES.planner=function(){
+  const wk=UI.week,ed=isAdmin(),mid=myId();
+  const rows=members().filter(m=>m.status!=='inactive'&&(m.level==='cs'||m.showInPlanner)).sort((a,b)=>a.name.localeCompare(b.name));
+  const wdoc=D.weeks[wk]||{};
+  let h=`<div class="row"><h1>Planner</h1><div class="sp"></div><button class="btn sm" data-wk="-7">‹ Prev</button><b>Week of ${esc(niceY(wk))}</b><button class="btn sm" data-wk="7">Next ›</button><button class="btn sm" data-wk="0">This week</button>${ed?'<button class="btn sm" id="copyWeek">Copy last week</button>':''}</div>`;
+  h+=`<div class="card sec"><div class="small muted" style="font-weight:600">Shoots and creator deadlines this week</div>${ed?`<textarea id="shoots" style="min-height:44px;margin-top:6px">${esc(wdoc.shoots||'')}</textarea>`:`<div style="margin-top:6px;white-space:pre-wrap">${esc(wdoc.shoots||'Nothing noted')}</div>`}</div>`;
+  if(!rows.length)h+='<div class="empty card sec">No strategists yet. Add people in People and access and set their level to Strategist, or tick "show in planner".</div>';
+  const pods=[...new Set(rows.map(r=>(r.pods||[])[0]||''))].sort();
+  pods.forEach(pod=>{
+    if(pods.length>1)h+=`<h2 class="sec">${esc(pod||'No pod')}</h2>`;
+    rows.filter(r=>((r.pods||[])[0]||'')===pod).forEach(m=>{
+      const pid=wk+'_'+m.id,pl=D.plans[pid]||{assignments:[]};
+      const off=[0,1,2,3,4].map(i=>addDays(wk,i)).filter(d=>awayOn(m.id,d,d));
+      const load=loadFor(m.id,wk),cap=capFor(m,wk);
+      const canMake=ed||m.id===mid;
+      h+=`<div class="card sec"><div class="row">${av(m.id)}<b>${esc(m.name)}</b><span class="chip mono">${esc(m.code||'')}</span>${off.length?`<span class="chip off">Off ${off.length===5?'all week':off.map(d=>DAY[dow(d)]).join(', ')}</span>`:''}${pl.off?'<span class="chip off">Off this week</span>':''}<div class="sp"></div><span class="small muted">Load ${Math.round(load*10)/10} / ${Math.round(cap*10)/10}</span><div class="bar" style="width:80px"><i style="width:${Math.min(100,cap?load/cap*100:0)}%;${load>cap?'background:var(--red)':''}"></i></div>${ed?`<label class="small row"><input type="checkbox" data-planoff="${esc(pid)}" ${pl.off?'checked':''}> Off this week</label><button class="btn sm" data-addasg="${esc(pid)}">Add assignment</button>`:''}</div>`;
+      if(pl.assignments.length)h+=`<div class="tw"><table style="margin-top:8px"><tr><th>Batch</th>${TYPES.map(k=>`<th>${k}</th>`).join('')}<th>Research</th><th>Note</th><th>Created</th><th></th></tr>${pl.assignments.map((a,i)=>{const total=TYPES.reduce((s,k)=>s+(+a.counts?.[k]||0),0);const made=tasks().filter(t=>t.planRef===pid+'#'+a.id).length;return `<tr><td>${ed?`<select data-asg="${esc(pid)}" data-i="${i}" data-k="projectId"><option value="">Pick…</option>${projects().filter(p=>!p.archived).map(p=>`<option value="${esc(p.id)}"${p.id===a.projectId?' selected':''}>${esc(p.id)}</option>`).join('')}</select>`:`<span class="mono">${esc(a.projectId)}</span>`}</td>${TYPES.map(k=>`<td>${ed?`<input type="number" min="0" style="width:52px" data-asg="${esc(pid)}" data-i="${i}" data-k="c.${k}" value="${esc(a.counts?.[k]||'')}">`:esc(a.counts?.[k]||'')}</td>`).join('')}<td><input type="checkbox" ${a.research?'checked':''} ${ed?'':'disabled'} data-asg="${esc(pid)}" data-i="${i}" data-k="research"></td><td>${ed?`<input data-asg="${esc(pid)}" data-i="${i}" data-k="note" value="${esc(a.note||'')}" style="width:140px">`:esc(a.note||'')}</td><td><div class="row" style="gap:4px"><div class="bar" style="width:60px"><i style="width:${total?Math.min(100,made/total*100):0}%"></i></div><span class="small">${made}/${total}</span></div></td><td class="row" style="gap:4px">${canMake&&a.projectId&&made<total?`<button class="btn sm lime" data-mkc="${esc(pid)}" data-i="${i}">Create concepts</button>`:''}${ed?`<button class="btn sm" data-delasg="${esc(pid)}" data-i="${i}">×</button>`:''}</td></tr>`}).join('')}</table></div>`;
+      else h+='<div class="small muted" style="margin-top:6px">No assignments this week</div>';
+      h+='</div>';
+    });
+  });
+  const pids=new Set();Object.entries(D.plans).filter(([k])=>k.startsWith(wk+'_')).forEach(([,v])=>(v.assignments||[]).forEach(a=>a.projectId&&pids.add(a.projectId)));
+  const we=addDays(wk,6);
+  h+=`<h2 class="sec">Brand output</h2><div class="grid g3" style="margin-top:10px">${brands().filter(b=>projects().some(p=>p.code===b.code&&!p.archived)).map(b=>{const n=tasks().filter(t=>P(t.projectId)?.code===b.code&&deliveredOn(t)>=wk&&deliveredOn(t)<=we).length;const bp=[...pids].filter(id=>P(id)?.code===b.code);return `<div class="card"><div class="row"><h3>${esc(b.name)}</h3><div class="sp"></div><span class="chip ${n>=(b.target||5)?'green':''}">${n}/${b.target||5} delivered</span></div>${bp.map(id=>{const p=P(id);const pt=tasks().filter(t=>t.projectId===id);return `<div class="small mono" style="margin-top:8px">${esc(id)}</div>${TYPES.filter(k=>p.targets?.[k]).map(k=>{const c=pt.filter(t=>typeOf(t)===k).length;return `<div class="row small"><span style="width:44px">${k}</span><div class="bar" style="flex:1"><i style="width:${Math.min(100,c/p.targets[k]*100)}%"></i></div><span>${c}/${p.targets[k]}</span></div>`}).join('')||'<div class="hint">No targets set for this batch</div>'}`}).join('')||'<div class="hint" style="margin-top:6px">Not planned this week</div>'}</div>`}).join('')}</div>`;
+  return h;
+};
+/* ---------- insights ---------- */
+PAGES.insights=function(){
+  const tab=UI.tab.ins||'scorecard';
+  const tabs=[['scorecard','Scorecard'],['output','Weekly output'],['trends','Trends'],['capacity','Capacity'],['batches','Batches'],['people','By team member'],['brands','By brand'],['tis','Time in status']];
+  let h=`<h1>Insights</h1><div class="tabs">${tabs.map(([k,v])=>`<div class="tab${tab===k?' on':''}" data-ins="${k}">${v}</div>`).join('')}</div>`;
+  return h+({scorecard:insScore,output:insOutput,trends:insTrends,capacity:insCap,batches:insBatches,people:insPeople,brands:insBrands,tis:insTis}[tab])();
+};
+function scriptDoneBy(t){const h=(t.history||[]).find(x=>!SCRIPT_ST.includes(x.s));if(h)return isoDay(h.at);if(!SCRIPT_ST.includes(t.status))return t.histFromImport?'0000':'';return ''}
+function editOkAt(t){const d=firstAt(t,PASSED_REVIEW);if(d)return d;if(t.firstDelivered||t.delivered)return deliveredOn(t);return ''}
+function scoreWeek(wk){
+  const we=addDays(wk,6),sat=addDays(wk,12);
+  const sc=tasks().filter(t=>t.scriptDue>=wk&&t.scriptDue<=we);
+  const ed=tasks().filter(t=>t.editDue>=wk&&t.editDue<=we);
+  const sDone=t=>{const d=scriptDoneBy(t);return d&&d<=sat};
+  const eDone=t=>{const d=editOkAt(t);return d&&d<=t.editDue};
+  return {sc,ed,sDone,eDone};
+}
+function insScore(){
+  const wk=UI.scoreWeek,{sc,ed,sDone,eDone}=scoreWeek(wk);
+  const grp=(list,key,done)=>{const g={};list.forEach(t=>{const k=key(t)||'Unassigned';(g[k]=g[k]||{due:0,done:0}).due++;if(done(t))g[k].done++});return g};
+  const tbl=(title,g,lab)=>`<div class="card"><h3>${title}</h3><table style="margin-top:6px"><tr><th>${lab}</th><th>Due</th><th>Done</th><th>Not done</th><th>Rate</th></tr>${Object.entries(g).sort().map(([k,v])=>{const r=pct(v.done,v.due);return `<tr><td>${esc(k)}</td><td>${v.due}</td><td>${v.done}</td><td>${v.due-v.done}</td><td class="${rateCls(r)}">${r}%</td></tr>`}).join('')||'<tr><td class="muted" colspan="5">Nothing due</td></tr>'}</table></div>`;
+  let h=`<div class="row"><button class="btn sm" data-sw="-7">‹</button><b>Week of ${esc(niceY(wk))}</b><button class="btn sm" data-sw="7">›</button><span class="small muted">Scripts count if past script review by the following Saturday. Edits count if they reach Ready to upload or Delivered by their edit due date.</span></div>`;
+  h+=`<div class="grid g3 sec">${tbl('Strategists: scripts',grp(sc,t=>mName(t.cs),sDone),'CS')}${tbl('Editors: edits',grp(ed,t=>mName(t.editor),eDone),'Editor')}${tbl('Brands: edits',grp(ed,t=>brandName(P(t.projectId)?.code),eDone),'Brand')}</div>`;
+  const labels=[],s1=[],s2=[];for(let i=7;i>=0;i--){const w=addDays(monday(today()),-7*i-7);const r=scoreWeek(w);labels.push(nice(w));s1.push(pct(r.sc.filter(r.sDone).length,r.sc.length));s2.push(pct(r.ed.filter(r.eDone).length,r.ed.length))}
+  h+=`<div class="card sec"><h3>On-time rate, last 8 weeks</h3>${lineChart([{name:'Scripts',values:s1},{name:'Edits',values:s2}],labels,{max:100,unit:'%'})}</div>`;
+  return h;
+}
+function insOutput(){
+  const bs=brands().filter(b=>projects().some(p=>p.code===b.code));
+  const weeks=[];for(let i=7;i>=0;i--)weeks.push(addDays(monday(today()),-7*i));
+  const cnt=(code,w)=>tasks().filter(t=>(!code||P(t.projectId)?.code===code)&&deliveredOn(t)>=w&&deliveredOn(t)<=addDays(w,6)).length;
+  const active=bs.filter(b=>projects().some(p=>p.code===b.code&&!p.archived));
+  const target=active.reduce((s,b)=>s+(b.target||5),0);
+  const tot=weeks.map(w=>cnt('',w));
+  const last=tot.slice(-5,-1);const avg=last.length?last.reduce((a,b)=>a+b,0)/last.length:0;
+  let h=`<div class="grid g3"><div class="card"><div class="small muted">Weekly target</div><div class="stat">${target}</div><div class="small muted">${active.length} active brands × their targets</div></div><div class="card"><div class="small muted">Average delivered, last 4 full weeks</div><div class="stat">${Math.round(avg*10)/10}</div></div><div class="card"><div class="small muted">Gap to target</div><div class="stat" style="color:${avg<target?'var(--red)':'var(--green)'}">${avg<target?'+'+Math.ceil(target-avg)+' / week':'On target'}</div><div class="small muted">${avg<target?`About ${Math.ceil((target-avg)/(DEF_CAP.editor))} more full-time editor${Math.ceil((target-avg)/DEF_CAP.editor)>1?'s':''} at ${DEF_CAP.editor} concepts a week`:''}</div></div></div>`;
+  h+=`<div class="card sec"><h3>Total delivered per week</h3>${lineChart([{name:'Delivered',values:tot}],weeks.map(nice),{target})}</div>`;
+  h+=`<div class="card sec tw heat"><table><tr><th style="text-align:left">Brand</th>${weeks.map(w=>`<th>${esc(nice(w))}</th>`).join('')}</tr>${active.map(b=>`<tr><td style="text-align:left">${esc(b.name)}</td>${weeks.map(w=>{const n=cnt(b.code,w);return `<td class="${n>=(b.target||5)?'ok':n>0?'mid':'bad'}">${n}</td>`}).join('')}</tr>`).join('')}</table></div>`;
+  return h;
+}
+function insTrends(){
+  const weeks=[];for(let i=11;i>=0;i--)weeks.push(addDays(monday(today()),-7*i));
+  const sc=[],ed=[],del=[],cr=[],rev=[];
+  weeks.forEach(w=>{const r=scoreWeek(w);sc.push(pct(r.sc.filter(r.sDone).length,r.sc.length));ed.push(pct(r.ed.filter(r.eDone).length,r.ed.length));const we=addDays(w,6);del.push(tasks().filter(t=>deliveredOn(t)>=w&&deliveredOn(t)<=we).length);cr.push(tasks().filter(t=>t.created>=w&&t.created<=we).length);rev.push(tasks().reduce((s,t)=>s+(t.history||[]).filter(x=>x.s==='Video Needs Revision'&&isoDay(x.at)>=w&&isoDay(x.at)<=we).length,0))});
+  return `<div class="grid g2"><div class="card"><h3>On-time rate</h3>${lineChart([{name:'Scripts',values:sc},{name:'Edits',values:ed}],weeks.map(nice),{max:100,unit:'%'})}</div><div class="card"><h3>Volume</h3>${lineChart([{name:'Delivered',values:del},{name:'Concepts created',values:cr},{name:'Revision rounds',values:rev}],weeks.map(nice))}</div></div><div class="hint sec">Computed from each concept's status history. History only exists from the first Notion import onward, so earlier weeks rely on delivered dates.</div>`;
+}
+function insCap(){
+  const weeks=[0,1,2,3].map(i=>addDays(monday(today()),7*i));
+  const ms=members().filter(m=>['editor','cs','freelancer'].includes(m.level)&&m.status!=='inactive').sort((a,b)=>a.level.localeCompare(b.level)||a.name.localeCompare(b.name));
+  return `<div class="card tw heat"><table><tr><th style="text-align:left">Person</th><th style="text-align:left">Role</th>${weeks.map(w=>`<th>${esc(nice(w))}</th>`).join('')}</tr>${ms.map(m=>`<tr><td style="text-align:left">${av(m.id)} ${esc(m.name)}</td><td style="text-align:left" class="small muted">${esc(LEVELS[m.level])}</td>${weeks.map(w=>{const c=capFor(m,w),l=loadFor(m.id,w);if(c<=0)return '<td class="mid">Away</td>';const r=l/c;return `<td class="${r>1?'bad':r>.85?'mid':'ok'}">${Math.round(l*10)/10}/${Math.round(c*10)/10}</td>`}).join('')}</tr>`).join('')||'<tr><td class="muted">No editors or strategists yet</td></tr>'}</table></div><div class="hint sec">Load = effort of edits due that week (plus half weight for scripts due). Effort = type weight (${Object.entries(weights()).map(([k,v])=>k+' '+v).join(', ')}) × difficulty. Capacity drops for approved leave and UAE public holidays.</div>`;
+}
+function insBatches(){
+  const ps=projects().filter(p=>!p.archived).sort((a,b)=>a.id.localeCompare(b.id));
+  return `<div class="card tw"><table><tr><th>Batch</th><th>Made / target</th><th>Scripts approved</th><th>Creators assigned</th><th>Footage in</th><th>Delivered</th><th>Days left</th><th>Status</th></tr>${ps.map(p=>{const pt=tasks().filter(t=>t.projectId===p.id);const tg=TYPES.reduce((s,k)=>s+(+p.targets?.[k]||0),0);const ugc=pt.filter(t=>!EDIT_ONLY.includes(typeOf(t)));const del=pt.filter(isDone).length;const left=p.due?daysBetween(today(),p.due):null;let st='Add dates';if(tg&&del>=tg)st='Complete';else if(p.start&&p.due&&tg){const el=Math.max(0,Math.min(1,daysBetween(p.start,today())/Math.max(1,daysBetween(p.start,p.due))));st=del/tg>=el-.1?'On track':'Behind'}return `<tr class="click" data-go="project:${esc(p.id)}"><td class="mono">${esc(p.id)}</td><td>${pt.length}/${tg||'?'}</td><td>${pt.filter(t=>!SCRIPT_ST.includes(t.status)).length}</td><td>${ugc.filter(t=>t.creator).length}/${ugc.length}</td><td>${ugc.filter(t=>t.rawFootage).length}</td><td>${del}</td><td>${left??''}</td><td><span class="chip ${st==='Complete'||st==='On track'?'green':st==='Behind'?'red':''}">${st}</span></td></tr>`}).join('')}</table></div>`;
+}
+function personStats(filter){
+  const ts=tasks().filter(filter),t0=today(),m30=addDays(t0,-30);
+  const open=ts.filter(t=>!isDone(t));const due=ts.filter(t=>t.editDue&&t.editDue<t0);const ot=due.filter(t=>{const d=editOkAt(t);return d&&d<=t.editDue}).length;
+  return {open:open.length,overdue:open.filter(t=>dueOf(t)&&dueOf(t)<t0).length,del:ts.filter(t=>deliveredOn(t)>=m30).length,rate:pct(ot,due.length),rev:ts.reduce((s,t)=>s+(t.revisions||0),0),hrs:Math.round(ts.reduce((s,t)=>s+(t.time||[]).reduce((a,b)=>a+(b.mins||0),0),0)/6)/10};
+}
+function sortRows(rows,key){const k=UI.sort[key];if(!k)return rows;return rows.sort((a,b)=>(typeof a[k]==='string'?a[k].localeCompare(b[k]):(b[k]??-1)-(a[k]??-1)))}
+function insPeople(){
+  let rows=members().filter(m=>m.level!=='client').map(m=>({id:m.id,name:m.name,lvl:LEVELS[m.level],...personStats(t=>involves(t,m.id)),avail:m.status==='inactive'?'Inactive':isAwayToday(m.id)?'Away':'In'}));
+  rows=sortRows(rows,'people');
+  const th=(k,l)=>`<th class="s" data-srt="people:${k}">${l}</th>`;
+  return `<div class="card tw"><table><tr>${th('name','Person')}${th('lvl','Role')}${th('open','Open')}${th('overdue','Overdue')}${th('del','Delivered 30d')}${th('rate','On-time')}${th('rev','Revisions')}${th('hrs','Hours')}${th('avail','Today')}</tr>${rows.map(r=>`<tr class="click" data-person="${esc(r.id)}"><td>${av(r.id)} ${esc(r.name)}</td><td class="small muted">${esc(r.lvl)}</td><td>${r.open}</td><td>${r.overdue}</td><td>${r.del}</td><td class="${rateCls(r.rate)}">${r.rate??'–'}${r.rate!=null?'%':''}</td><td>${r.rev}</td><td>${r.hrs}</td><td>${r.avail==='In'?'':`<span class="chip off">${esc(r.avail)}</span>`}</td></tr>`).join('')}</table></div>${UI.tab.person?`<div class="card sec"><h3>${esc(mName(UI.tab.person))}: open tasks</h3>${taskTable(tasks().filter(t=>involves(t,UI.tab.person)&&!isDone(t)))}</div>`:''}`;
+}
+function insBrands(){
+  let rows=brands().map(b=>({name:b.name,code:b.code,...personStats(t=>P(t.projectId)?.code===b.code)})).filter(r=>r.open||r.del);
+  rows=sortRows(rows,'brands');
+  const th=(k,l)=>`<th class="s" data-srt="brands:${k}">${l}</th>`;
+  return `<div class="card tw"><table><tr>${th('name','Brand')}${th('open','Open')}${th('overdue','Overdue')}${th('del','Delivered 30d')}${th('rate','On-time')}${th('rev','Revisions')}</tr>${rows.map(r=>`<tr><td>${esc(r.name)}</td><td>${r.open}</td><td>${r.overdue}</td><td>${r.del}</td><td class="${rateCls(r.rate)}">${r.rate??'–'}${r.rate!=null?'%':''}</td><td>${r.rev}</td></tr>`).join('')}</table></div>`;
+}
+function insTis(){
+  const per={};
+  tasks().forEach(t=>{const h=t.history||[];h.forEach((x,i)=>{const end=h[i+1]?new Date(h[i+1].at):(isDone(t)?null:new Date());if(!end)return;(per[x.s]=per[x.s]||[]).push((end-new Date(x.at))/864e5)})});
+  const med=a=>{const s=[...a].sort((x,y)=>x-y);return s.length?s[Math.floor(s.length/2)]:0};
+  const waiting=tasks().filter(t=>!isDone(t)&&stageAgeDays(t)!=null).map(t=>({t,age:stageAgeDays(t),tgt:targetDays(P(t.projectId),t.status)})).sort((a,b)=>b.age-a.age);
+  const r1=n=>Math.round(n*10)/10;
+  return `<div class="card tw"><table><tr><th>Stage</th><th>Average</th><th>Median</th><th>Longest</th><th>Waiting now</th><th>Over target</th><th>Target</th></tr>${ST.filter(s=>s!=='Delivered').map(s=>{const a=per[s]||[];const w=waiting.filter(x=>x.t.status===s);const ov=w.filter(x=>x.tgt&&x.age>x.tgt).length;return `<tr${CREATOR_ST.includes(s)?' style="font-weight:600"':''}><td>${statusChip(s)}</td><td>${a.length?r1(a.reduce((x,y)=>x+y,0)/a.length)+'d':'–'}</td><td>${a.length?r1(med(a))+'d':'–'}</td><td>${a.length?r1(Math.max(...a))+'d':'–'}</td><td>${w.length}</td><td class="${ov?'bad':''}">${ov}</td><td class="small muted">${targetDays(null,s)||'–'}d</td></tr>`}).join('')}</table></div><div class="card sec"><h3>Waiting longest</h3><table style="margin-top:6px">${waiting.slice(0,15).map(x=>`<tr class="click" data-task="${esc(x.t.id)}"><td class="mono">${esc(x.t.title)}</td><td>${statusChip(x.t.status)}</td><td class="${x.tgt&&x.age>x.tgt?'bad':''}">${x.age}d</td></tr>`).join('')||'<tr><td class="muted">No status history yet. It builds up from the first import.</td></tr>'}</table></div>`;
+}
+/* ---------- creators ---------- */
+PAGES.creators=function(){
+  const tab=UI.tab.cr||'pipeline';
+  let h=`<h1>Creators</h1><div class="small muted">From the Creator Master Database (read-only here). The app never contacts creators or sends contracts.</div><div class="tabs">${[['pipeline','Pipeline'],['payments','Outstanding payments'],['all','All creators']].map(([k,v])=>`<div class="tab${tab===k?' on':''}" data-cr="${k}">${v}</div>`).join('')}</div>`;
+  if(tab==='pipeline'){
+    const ts=tasks().filter(t=>CREATOR_ST.includes(t.status)).sort((a,b)=>(stageAgeDays(b)??0)-(stageAgeDays(a)??0));
+    h+=`<div class="card tw"><table><tr><th>Concept</th><th>Stage</th><th>Days in stage</th><th>Creator</th><th>Raw footage</th><th>CS</th></tr>${ts.map(t=>{const age=stageAgeDays(t);const warn=t.status!=='Assign to creators'&&!t.rawFootage;return `<tr class="click" data-task="${esc(t.id)}"><td class="mono">${esc(t.title)}</td><td>${statusChip(t.status)}</td><td class="${age>targetDays(null,t.status)&&targetDays(null,t.status)?'bad':''}">${age??'–'}</td><td>${esc(D.creators[t.creator]?.name||'')||'<span class="chip off">No creator</span>'}</td><td>${safeUrl(t.rawFootage)?`<a href="${esc(safeUrl(t.rawFootage))}" target="_blank" rel="noopener">Playbook ↗</a>`:warn?'<span class="chip red">Missing link</span>':''}</td><td>${t.cs?av(t.cs):''}</td></tr>`}).join('')||'<tr><td class="muted">No concepts in the creator stages</td></tr>'}</table></div>`;
+  }
+  if(tab==='payments'){
+    const ts=tasks().filter(t=>typeOf(t)==='UGC'&&!t.creatorPaid&&(t.creator||t.creatorPrice));
+    const bs=brands();const cp=c=>bs.find(b=>b.code===c)?.clientPays;
+    const owed=ts.filter(t=>!cp(P(t.projectId)?.code));
+    const tot=owed.reduce((s,t)=>s+(+t.creatorPrice||0),0);
+    const byB={};owed.forEach(t=>{const b=brandName(P(t.projectId)?.code);byB[b]=(byB[b]||0)+(+t.creatorPrice||0)});
+    h+=`<div class="grid g3"><div class="card"><div class="small muted">Owed by WADs (USD)</div><div class="stat">$${tot.toLocaleString()}</div><div class="small muted">${owed.length} concepts · ${owed.filter(t=>t.invoiced).length} invoiced</div></div><div class="card" style="grid-column:span 2"><div class="small muted">By brand</div><div class="row" style="margin-top:6px">${Object.entries(byB).map(([b,v])=>`<span class="chip">${esc(b)} $${v.toLocaleString()}</span>`).join('')||'<span class="muted small">Nothing owed</span>'}</div></div></div>`;
+    h+=`<div class="card sec tw"><table><tr><th>Concept</th><th>Creator</th><th>Brand</th><th>Price</th><th>Invoiced</th><th>Status</th><th>Footage since</th><th></th></tr>${ts.map(t=>{const code=P(t.projectId)?.code;const fd=firstAt(t,['Footage in Review','Ready to edit','Editing']);return `<tr><td class="mono" style="cursor:pointer" data-task="${esc(t.id)}">${esc(t.title)}</td><td>${esc(D.creators[t.creator]?.name||'')}</td><td>${esc(brandName(code))}</td><td>${t.creatorPrice?'$'+esc(t.creatorPrice):'–'}</td><td>${t.invoiced?'<span class="chip green">Yes</span>':'<span class="chip">No</span>'}</td><td>${statusChip(t.status)}</td><td class="small">${fd?daysBetween(fd,today())+'d':''}</td><td>${cp(code)?'<span class="chip">Client pays</span>':''}</td></tr>`}).join('')||'<tr><td class="muted">No outstanding creator payments</td></tr>'}</table></div><div class="hint sec">Ticking Creator Paid happens in Notion; the next import clears the row. Admins can also tick it on the concept here.</div>`;
+  }
+  if(tab==='all'){
+    const q=(UI.filters.crq||'').toLowerCase();
+    const cs=Object.entries(D.creators).filter(([,c])=>!q||(c.name||'').toLowerCase().includes(q)||(c.stage||'').toLowerCase().includes(q)).sort((a,b)=>(a[1].name||'').localeCompare(b[1].name||''));
+    h+=`<input id="crq" placeholder="Search creators or stage" value="${esc(UI.filters.crq||'')}" style="width:260px;margin-bottom:10px"><div class="card tw"><table><tr><th>Creator</th><th>Stage</th><th>Good fit for</th><th>Country</th><th>Rate</th><th>Concepts</th><th>Contact</th></tr>${cs.map(([id,c])=>{const n=tasks().filter(t=>t.creator===id);return `<tr><td>${esc(c.name)}${safeUrl(c.portfolio)?` <a href="${esc(safeUrl(c.portfolio))}" target="_blank" rel="noopener" class="small">portfolio ↗</a>`:''}</td><td><span class="chip">${esc(c.stage||'')}</span></td><td class="small">${(c.brands||[]).map(b=>esc(b)).join(', ')}</td><td>${esc(c.country||'')}</td><td>${c.rate?'$'+esc(c.rate):''}</td><td class="small">${n.map(t=>esc(t.title)+' ('+esc(t.status)+')').slice(0,4).join('<br>')}</td><td class="small">${esc(c.email||'')}</td></tr>`}).join('')||'<tr><td class="muted">No creators imported yet</td></tr>'}</table></div>`;
+  }
+  return h;
+};
+/* ---------- payouts ---------- */
+function payRows(mk){
+  const rows={};
+  tasks().forEach(t=>{const d=deliveredOn(t);if(!t.editor||monthKey(d)!==mk)return;const m=M(t.editor);const pay=t.editorPrice!=null&&t.editorPrice!==''?+t.editorPrice:(m?.rate??80);(rows[t.editor]=rows[t.editor]||{mid:t.editor,count:0,owed:0,paidCount:0,tasks:[]});const r=rows[t.editor];r.count++;r.owed+=pay;if(t.editorPaid)r.paidCount++;r.tasks.push(t)});
+  return Object.values(rows);
+}
+PAGES.payouts=function(){
+  const mk=UI.payMonth,adm=isAdmin(),mid=myId();
+  const months=[];let k='2026-09';const cur=monthKey(today());while(k<=cur){months.push(k);const [y,m]=k.split('-').map(Number);k=m===12?`${y+1}-01`:`${y}-${String(m+1).padStart(2,'0')}`}
+  let rows=payRows(mk);if(!adm)rows=rows.filter(r=>r.mid===mid);
+  const pd=D.payouts[mk]?.paid||{};
+  let h=`<div class="row"><h1>${adm?'Editor payouts':'My payouts'}</h1><div class="sp"></div><select id="payMonth">${months.reverse().map(x=>`<option value="${x}"${x===mk?' selected':''}>${esc(monthName(x))}</option>`).join('')}</select></div><div class="small muted">A concept counts in the month it was first delivered. Pay = concept's editor price, else the editor's rate, else $80. Revisions never add pay.</div>`;
+  const tot=rows.reduce((s,r)=>s+r.owed,0);
+  h+=`<div class="card sec tw"><table><tr><th>Editor</th><th>Concepts</th><th>Amount</th><th>Paid</th><th>Still owed</th><th>Invoice</th><th></th></tr>${rows.map(r=>{const p=pd[r.mid];const inv=invoicesFor(r.mid).find(i=>i.period===mk);const paid=p?p.amount:0;return `<tr><td>${av(r.mid)} ${esc(mName(r.mid)||'Unknown editor')}</td><td>${r.count}</td><td>$${r.owed.toLocaleString()}</td><td>${p?`<span class="chip green">$${(+p.amount).toLocaleString()} on ${esc(nice(p.date))}</span>`:'–'}</td><td>${r.owed-paid>0?'$'+(r.owed-paid).toLocaleString():'–'}</td><td class="small">${inv?`${esc(inv.currency)} ${esc(inv.amount)} ${safeUrl(inv.link)?`<a href="${esc(safeUrl(inv.link))}" target="_blank" rel="noopener">file ↗</a>`:''}${+inv.amount!==r.owed&&inv.currency==='USD'?' <span class="chip off">differs</span>':''}`:'<span class="muted">none</span>'}</td><td class="row" style="gap:4px"><button class="btn sm" data-paydet="${esc(r.mid)}">Concepts</button>${adm&&!p?`<button class="btn sm lime" data-paymark="${esc(r.mid)}">Mark month as paid</button>`:''}</td></tr>`}).join('')||'<tr><td class="muted" colspan="7">No delivered concepts with an editor this month</td></tr>'}${rows.length>1?`<tr><td><b>Total</b></td><td>${rows.reduce((s,r)=>s+r.count,0)}</td><td><b>$${tot.toLocaleString()}</b></td><td colspan="4"></td></tr>`:''}</table></div>`;
+  if(UI.tab.paydet){const r=rows.find(x=>x.mid===UI.tab.paydet);if(r)h+=`<div class="card sec"><h3>${esc(mName(r.mid))}: ${esc(monthName(mk))}</h3>${r.tasks.map(t=>`<div class="row small" style="margin-top:4px"><span class="mono" data-task="${esc(t.id)}" style="cursor:pointer">${esc(t.title)}</span><span class="muted">${esc(nice(deliveredOn(t)))}</span>${t.revisions?`<span class="chip">↺ ${t.revisions}</span>`:''}${t.editorPaid?'<span class="chip green">paid in Notion</span>':''}<div class="sp"></div>$${t.editorPrice!=null&&t.editorPrice!==''?esc(t.editorPrice):esc(M(t.editor)?.rate??80)}</div>`).join('')}${adm&&pd[r.mid]?`<div class="hint sec">Tick Editor Paid in Notion on: ${r.tasks.filter(t=>!t.editorPaid).map(t=>esc(t.title)).join(', ')||'all done'}</div>`:''}</div>`}
+  if(adm){const all=Object.entries(D.invoices).flatMap(([u,v])=>(v.items||[]).map(i=>({...i,u})));h+=`<h2 class="sec">Invoices</h2><div class="card tw" style="margin-top:10px"><table><tr><th>From</th><th>Period</th><th>Amount</th><th>File</th><th>Note</th><th>Submitted</th><th>Status</th></tr>${all.sort((a,b)=>(b.at||'').localeCompare(a.at||'')).map(i=>`<tr><td>${esc(members().find(m=>m.claudeId===i.u)?.name||'Unlinked person')}</td><td>${esc(i.period?monthName(i.period):'')}</td><td>${esc(i.currency)} ${esc(i.amount)}</td><td>${safeUrl(i.link)?`<a href="${esc(safeUrl(i.link))}" target="_blank" rel="noopener">Open ↗</a>`:''}</td><td class="small">${esc(i.note||'')}</td><td class="small">${esc(nice(isoDay(i.at)))}</td><td>${i.status==='paid'?'<span class="chip green">Paid</span>':`<button class="btn sm" data-invpaid="${esc(i.u)}|${esc(i.id)}">Mark as paid</button>`}</td></tr>`).join('')||'<tr><td class="muted">No invoices yet</td></tr>'}</table></div>`}
+  else{const mine=invoicesFor(mid);h+=`<h2 class="sec">My invoices</h2><div class="card" style="margin-top:10px">${mine.map(i=>`<div class="row small" style="margin-top:4px">${esc(monthName(i.period||mk))} · ${esc(i.currency)} ${esc(i.amount)} <span class="chip ${i.status==='paid'?'green':''}">${i.status==='paid'?'Paid':'Submitted'}</span></div>`).join('')||'<div class="muted small">None yet</div>'}<button class="btn sm" data-act="invoice" style="margin-top:8px">Submit an invoice</button></div>`}
+  return h;
+};
+function invoicesFor(mid){const c=M(mid)?.claudeId;return c?(D.invoices[c]?.items||[]):[]}
+/* ---------- uploads ---------- */
+PAGES.uploads=function(){
+  const ts=tasks().filter(t=>t.status==='Ready to upload');
+  const by={};ts.forEach(t=>{const c=P(t.projectId)?.code||'?';(by[c]=by[c]||[]).push(t)});
+  let h=`<h1>Ready to upload</h1><div class="small muted">Sort each concept into its brand's Creative Tracker with a Frame share link (status FOR REVIEW). Never tell clients from here.</div>`;
+  if(!ts.length)h+='<div class="empty card sec">Nothing waiting. All caught up.</div>';
+  Object.keys(by).sort().forEach(c=>{const b=brands().find(x=>x.code===c);h+=`<div class="card sec"><div class="row"><h3>${esc(brandName(c))}</h3><span class="muted">${by[c].length}</span><div class="sp"></div>${safeUrl(b?.tracker)?`<a class="btn sm" href="${esc(safeUrl(b.tracker))}" target="_blank" rel="noopener">Creative Tracker ↗</a>`:'<span class="hint">Add the tracker link in Integrations</span>'}</div><table style="margin-top:6px">${by[c].map(t=>`<tr><td class="mono" style="cursor:pointer" data-task="${esc(t.id)}">${esc(t.title)}</td><td>${safeUrl(t.frameLink)?`<a href="${esc(safeUrl(t.frameLink))}" target="_blank" rel="noopener">Frame ↗</a>`:'<span class="chip red">No Frame link</span>'}</td><td>${t.editor?av(t.editor):''}</td><td class="small muted">${stageAgeDays(t)??''}${stageAgeDays(t)!=null?'d waiting':''}</td><td style="text-align:right"><button class="btn sm lime" data-uploaded="${esc(t.id)}">Uploaded</button></td></tr>`).join('')}</table></div>`});
+  return h;
+};
+/* ---------- client review ---------- */
+PAGES.review=function(){
+  if(!settings().clientReview)return '<div class="empty card">Client review isn\'t switched on.</div>';
+  const can=USER?true:true;
+  const ts=visibleTasks().filter(t=>isDone(t)&&deliveredOn(t)>=addDays(today(),-30));
+  return `<h1>Review</h1><div class="small muted">Concepts delivered in the last 30 days.</div><div class="card sec tw"><table>${ts.map(t=>`<tr><td class="mono">${esc(t.title)}</td><td>${safeUrl(t.frameLink)?`<a href="${esc(safeUrl(t.frameLink))}" target="_blank" rel="noopener">Watch ↗</a>`:''}</td><td>${t.clientApproved?'<span class="chip green">Approved</span>':`<button class="btn sm lime" data-capprove="${esc(t.id)}">Approve</button> <button class="btn sm" data-cchanges="${esc(t.id)}">Request changes</button>`}</td></tr>`).join('')||'<tr><td class="muted">Nothing to review</td></tr>'}</table></div>`;
+};
+/* ---------- people ---------- */
+PAGES.people=function(){
+  if(!isAdmin())return '<div class="empty">Admins only.</div>';
+  const reqs=Object.entries(D.linkreqs);
+  const pend=leaves().filter(l=>l.status==='pending');
+  let h=`<div class="row"><h1>People and access</h1><div class="sp"></div><button class="btn pri" id="addMember">Add person</button></div>`;
+  if(reqs.length)h+=`<div class="card sec"><h3>Link requests</h3>${reqs.map(([u,r])=>`<div class="row" style="margin-top:8px"><span>Someone wants to be linked as <b>${esc(mName(r.member))}</b></span><span class="small muted">${esc(nice(isoDay(r.at)))}</span><div class="sp"></div><button class="btn sm lime" data-linkok="${esc(u)}">Approve</button><button class="btn sm" data-linkno="${esc(u)}">Decline</button></div>`).join('')}</div>`;
+  if(pend.length)h+=`<div class="card sec"><h3>Leave requests</h3>${pend.map(l=>{const clash=tasks().filter(t=>!isDone(t)&&involves(t,l.member)&&dueOf(t)>=l.from&&dueOf(t)<=l.to).length;const notice=daysBetween(today(),l.from);return `<div class="row" style="margin-top:8px">${av(l.member)}<b>${esc(mName(l.member))}</b><span>${esc(l.type)} ${esc(nice(l.from))} to ${esc(nice(l.to))}</span><span class="chip ${notice<7?'off':''}">${notice} days notice</span>${clash?`<span class="chip off">${clash} open tasks due in those dates</span>`:''}<span class="small muted">${esc(l.note||'')}</span><div class="sp"></div><button class="btn sm lime" data-lvok="${esc(l.id)}">Approve</button><button class="btn sm" data-lvno="${esc(l.id)}">Decline</button></div>`}).join('')}</div>`;
+  const ms=members().sort((a,b)=>(a.status==='inactive')-(b.status==='inactive')||a.name.localeCompare(b.name));
+  h+=`<div class="card sec tw"><table><tr><th>Name</th><th>Title</th><th>Access</th><th>Code</th><th>Employment</th><th>Capacity</th><th>Rate</th><th>Linked</th><th>Notion</th><th>Status</th></tr>${ms.map(m=>`<tr class="click" data-editm="${esc(m.id)}"><td>${av(m.id)} ${esc(m.name)}</td><td class="small">${esc(m.title||'')}</td><td>${esc(LEVELS[m.level]||m.level)}</td><td class="mono">${esc(m.code||'')}</td><td class="small">${esc(m.employment||'')}</td><td>${esc(m.capacity??DEF_CAP[m.level]??'')}</td><td>${['editor','freelancer'].includes(m.level)?'$'+esc(m.rate??80):''}</td><td>${m.claudeId?'<span class="chip green">Yes</span>':'<span class="chip">No</span>'}</td><td class="small">${m.notionId?'✓':''}</td><td>${m.status==='inactive'?'<span class="chip off">Inactive</span>':''}</td></tr>`).join('')||'<tr><td class="muted" colspan="10">No one yet. Add your team, or run the Notion import first to see who to add.</td></tr>'}</table></div>`;
+  h+=`<div class="card sec"><h3>Approved leave</h3>${leaves().filter(l=>l.status==='approved'&&l.to>=addDays(today(),-30)).sort((a,b)=>a.from.localeCompare(b.from)).map(l=>`<div class="row small" style="margin-top:6px">${av(l.member)}${esc(mName(l.member))} · ${esc(l.type)} ${esc(nice(l.from))} to ${esc(nice(l.to))}<div class="sp"></div><button class="btn sm" data-lvdel="${esc(l.id)}">Remove</button></div>`).join('')||'<div class="small muted" style="margin-top:6px">None</div>'}<button class="btn sm" id="logLeave" style="margin-top:10px">Log leave for someone</button></div>`;
+  return h;
+};
+/* ---------- integrations ---------- */
+let importState=null;
+PAGES.integrations=function(){
+  if(!isAdmin())return '<div class="empty">Admins only.</div>';
+  const s=settings(),sl=s.slack||{},tg=sl.toggles||{},li=s.lastImport;
+  let h=`<h1>Integrations</h1>`;
+  h+=`<div class="card sec"><div class="row"><h2>Notion import</h2><span class="chip">one way: Notion into the app</span></div><div class="small muted" style="margin-top:4px">Reads All Tasks, All Brands and the Creator Master Database. Nothing in Notion changes.</div>
+  <div class="row" style="margin-top:10px"><label class="small">Delivered concepts from the last</label><select id="impDays">${[30,60,90,180].map(n=>`<option${n===(s.impDays||90)?' selected':''}>${n}</option>`).join('')}</select><span class="small">days (plus everything since 1 Sep 2026 for payouts)</span><div class="sp"></div><button class="btn pri" id="runImport" ${importState?.running||!MCP?'disabled':''}>${importState?.running?'Importing…':'Run import'}</button></div>
+  ${!MCP?'<div class="small" style="color:var(--amber);margin-top:6px">Connectors aren\'t available in this view. Open the published page in claude.ai with Notion connected.</div>':''}
+  ${importState?`<div style="margin-top:10px"><div class="bar"><i style="width:${importState.pct||0}%"></i></div><div class="small muted" style="margin-top:4px">${esc(importState.msg||'')}</div>${importState.err?`<div class="small" style="color:var(--red)">${esc(importState.err)}</div>`:''}</div>`:''}
+  ${li?`<div class="small sec"><b>Last run</b> ${esc(niceY(isoDay(li.at)))} by ${esc(mName(li.by)||'an admin')}: ${esc(li.summary||'')}${li.unmatched?.length?`<div style="color:var(--amber);margin-top:4px">Unmatched Notion people: ${li.unmatched.map(esc).join(', ')}. Add them in People and access, then re-run.</div>`:''}${li.unknown?.length?`<div style="color:var(--amber)">Unknown brand codes: ${li.unknown.map(esc).join(', ')}</div>`:''}${li.badNames?.length?`<div class="muted">Names that failed the check: ${li.badNames.slice(0,25).map(esc).join(', ')}${li.badNames.length>25?'…':''}</div>`:''}</div>`:''}</div>`;
+  h+=`<div class="card sec"><h2>Slack</h2><div class="small muted">Messages go out from the Slack account of whoever triggers them.</div><div class="grid g2" style="margin-top:10px"><label class="f">Main channel id<input id="slMain" value="${esc(sl.main||'C09MPUB2ABC')}"></label><label class="f">Ops channel id (leave and payouts)<input id="slOps" value="${esc(sl.ops||'C09MPUB2ABC')}"></label></div>
+  <div class="row" style="margin-top:10px">${[['leave','Leave requests and decisions'],['client','Client change requests'],['reassign','Need to reassign edit'],['payout','Payouts marked paid'],['digest','Daily digest (off: Make.com already covers check-ins and deliveries)']].map(([k,v])=>`<label class="small row"><input type="checkbox" data-sltg="${k}" ${tg[k]?'checked':''}> ${v}</label>`).join('')}</div>
+  <div class="row" style="margin-top:10px"><button class="btn" id="slSave">Save Slack settings</button><button class="btn" id="slTest" ${MCP?'':'disabled'}>Send a test message</button><button class="btn" id="slDigest" ${MCP?'':'disabled'}>Post today's digest now</button></div></div>`;
+  h+=`<div class="card sec"><h2>Brands</h2><div class="small muted">Codes used in concept names (WAD_ZAP8_MUP1). Tracker links feed the upload queue.</div><div class="tw"><table style="margin-top:8px"><tr><th>Code</th><th>Name</th><th>Creative Tracker link</th><th>Weekly target</th><th>Client pays creators</th><th></th></tr>${brands().map((b,i)=>`<tr><td><input data-br="${i}" data-k="code" value="${esc(b.code)}" style="width:70px" class="mono"></td><td><input data-br="${i}" data-k="name" value="${esc(b.name)}"></td><td><input data-br="${i}" data-k="tracker" value="${esc(b.tracker||'')}" placeholder="https://docs.google.com/…" style="width:280px"></td><td><input type="number" data-br="${i}" data-k="target" value="${esc(b.target??5)}" style="width:60px"></td><td><input type="checkbox" data-br="${i}" data-k="clientPays" ${b.clientPays?'checked':''}></td><td><button class="btn sm" data-brdel="${i}">×</button></td></tr>`).join('')}</table></div><div class="row" style="margin-top:8px"><button class="btn sm" id="brAdd">Add brand</button><button class="btn pri sm" id="brSave">Save brands</button></div></div>`;
+  h+=`<div class="card sec"><h2>Tools</h2><div class="tw"><table style="margin-top:8px"><tr><th>Name</th><th>Owner</th><th>Description</th><th>Link</th><th></th></tr>${tools().map((t,i)=>`<tr><td><input data-tl="${i}" data-k="name" value="${esc(t.name)}"></td><td><input data-tl="${i}" data-k="owner" value="${esc(t.owner||'')}" style="width:90px"></td><td><input data-tl="${i}" data-k="desc" value="${esc(t.desc||'')}"></td><td><input data-tl="${i}" data-k="url" value="${esc(t.url||'')}" style="width:240px"></td><td><button class="btn sm" data-tldel="${i}">×</button></td></tr>`).join('')}</table></div><div class="row" style="margin-top:8px"><button class="btn sm" id="tlAdd">Add tool</button><button class="btn pri sm" id="tlSave">Save tools</button></div></div>`;
+  h+=`<div class="card sec"><h2>Other settings</h2><label class="row small"><input type="checkbox" id="crToggle" ${s.clientReview?'checked':''}> Client review page (clients approve or request changes)</label></div>`;
+  return h;
+};
+function collectTable(attr){
+  const rows={};document.querySelectorAll(`[data-${attr}]`).forEach(el=>{const i=+el.dataset[attr];const k=el.dataset.k;(rows[i]=rows[i]||{});rows[i][k]=el.type==='checkbox'?el.checked:el.type==='number'?(el.value===''?null:+el.value):el.value.trim()});
+  return Object.keys(rows).sort((a,b)=>a-b).map(i=>rows[i]);
+}
+function saveSettings(p){put('meta','settings',{...settings(),...p})}
+/* ---------- Notion import ---------- */
+async function nq(ds,query){
+  const r=await MCP.callTool('Notion','notion-query-data-sources',{data:{data_source_urls:[ds],query}},{cache:false});
+  let p=r.payload;if(typeof p==='string'){try{p=JSON.parse(p)}catch{}}
+  if(!p||!Array.isArray(p.results))throw {code:'tool_error',message:'Unexpected Notion response'};
+  return p;
+}
+async function nqAll(ds,cols,where,onPage){
+  let out=[],off=0;
+  for(;;){const q=`SELECT ${cols} FROM "${ds}"${where?' WHERE '+where:''} ORDER BY url LIMIT 100 OFFSET ${off}`;const p=await nq(ds,q);out=out.concat(p.results);if(onPage)onPage(out.length);if(p.results.length<100)break;off+=100}
+  return out;
+}
+const pid32=u=>(String(u||'').match(/[0-9a-f]{32}/i)||[''])[0].toLowerCase();
+const jarr=s=>{if(Array.isArray(s))return s;try{const v=JSON.parse(s||'[]');return Array.isArray(v)?v:[]}catch{return []}};
+const yes=v=>v==='__YES__'||v===true;
+async function runImport(){
+  if(!MCP){toast('Connectors aren\'t available in this view.','err');return}
+  const days=+($('#impDays')?.value||90);saveSettings({impDays:days});
+  importState={running:true,pct:2,msg:'Reading Notion users…'};render();
+  try{
+    const users={};let cur=null;
+    for(let i=0;i<10;i++){const r=await MCP.callTool('Notion','notion-get-users',cur?{start_cursor:cur}:{},{cache:false});let p=r.payload;if(typeof p==='string')p=JSON.parse(p);(p.results||[]).forEach(u=>{if(u.type==='person')users[u.id]=u.name});if(!p.has_more||!p.next_cursor)break;cur=p.next_cursor}
+    importState.msg='Reading brands…';importState.pct=6;render();
+    const br=await nqAll(DS.brands,'url,"Brand Name","Status"');const brandById={};br.forEach(b=>brandById[pid32(b.url)]=b['Brand Name']);
+    importState.msg='Reading creators…';importState.pct=10;render();
+    const cr=await nqAll(DS.creators,'url,"Creator","Email","Stage","Rate","Country","Platform","Portfolio","Good fit for"',null,n=>{importState.msg=`Reading creators… ${n}`;render()});
+    const cutoff=addDays(today(),-days)<'2026-09-01'?addDays(today(),-days):'2026-09-01';
+    importState.msg='Reading concepts…';importState.pct=16;render();
+    const cols='url,createdTime,"Concept","Status","Brands","CS","Editor","date:ASSIGNED:start","date:Edit Started Date:start","date:Edit Due Date:start","date:Date Delivered:start","date:Date Paid:start","Script Link ","Frame Link ","Raw Footage","Creator Profile","Creator Price","Creator Paid?","Invoiced?","Editor Price","Editor Paid","Payment Batch","Month","Times Delivered"';
+    const rows=await nqAll(DS.tasks,cols,`("Status" IS NULL OR "Status" != 'Delivered' OR "date:Date Delivered:start" >= '${cutoff}')`,n=>{importState.msg=`Reading concepts… ${n}`;importState.pct=Math.min(40,16+n/30);render()});
+    // members matching
+    const unmatched=new Set();const ms=members();
+    const memberFor=uref=>{
+      const id=String(uref||'').replace('user://','');if(!id)return '';
+      let m=ms.find(x=>x.notionId===id);if(m)return m.id;
+      const name=users[id];if(!name){return ''}
+      m=ms.find(x=>x.name.toLowerCase()===name.toLowerCase());
+      if(!m){const f=name.split(' ')[0].toLowerCase();const c=ms.filter(x=>x.name.split(' ')[0].toLowerCase()===f);if(c.length===1)m=c[0]}
+      if(m){m.notionId=id;patch('members',m.id,{notionId:id,notionName:name});return m.id}
+      unmatched.add(name);return '';
+    };
+    const writes=[];const unknown=new Set(),bad=[];
+    // creators
+    cr.forEach(c=>{const id='c'+pid32(c.url);const o={name:c.Creator||'Unnamed',email:c.Email||'',stage:c.Stage||'',rate:c.Rate??null,country:c.Country||'',platform:c.Platform||'',portfolio:c.Portfolio||'',brands:jarr(c['Good fit for']).map(u=>brandById[pid32(u)]).filter(Boolean),notionUrl:c.url};const old=D.creators[id];if(!old||JSON.stringify(old)!==JSON.stringify(o))writes.push(['creators',id,o])});
+    const bl=brands();const codes=bl.map(b=>b.code).sort((a,b)=>b.length-a.length);
+    let created=0,updated=0,same=0;
+    for(const r of rows){
+      const title=String(r.Concept||'');if(!title.trim())continue;
+      const pn=parseName(title.trim());
+      if(!pn||!pn.batch&&pn.batch!==0){if(!/research/i.test(title))bad.push(title);continue}
+      let code=pn.code;if(!codes.includes(code)){const c2=codes.find(c=>code.startsWith(c));if(c2)code=c2;else{unknown.add(code)}}
+      const projId=code+pn.batch;
+      if(!D.projects[projId]){const bn=jarr(r.Brands).map(u=>brandById[pid32(u)]).find(Boolean);writes.push(['projects',projId,{code,batch:pn.batch,name:(bn||brandName(code))+' batch '+pn.batch,month:r.Month||'',color:['#CBFF3D','#FF3EA6','#5BE6FF','#F08C00','#9C6ADE','#2F9E44'][projects().length%6],targets:{},created:today()}]);D.projects[projId]={code,batch:pn.batch}}
+      const nid=pid32(r.url);const id='n'+nid;
+      const f={title:title.trim(),projectId:projId,type:pn.type,status:ST.includes(r.Status)?r.Status:(r.Status||'Not started'),cs:memberFor(jarr(r.CS)[0]),editor:memberFor(jarr(r.Editor)[0]),assigned:r['date:ASSIGNED:start']||'',editStarted:r['date:Edit Started Date:start']||'',editDue:r['date:Edit Due Date:start']||'',delivered:r['date:Date Delivered:start']||'',datePaid:r['date:Date Paid:start']||'',scriptLink:(r['Script Link ']||'').trim(),frameLink:(r['Frame Link ']||'').trim(),rawFootage:(r['Raw Footage']||'').trim(),creator:jarr(r['Creator Profile'])[0]?'c'+pid32(jarr(r['Creator Profile'])[0]):'',creatorPrice:r['Creator Price']??null,creatorPaid:yes(r['Creator Paid?']),invoiced:yes(r['Invoiced?']),editorPrice:r['Editor Price']??null,editorPaid:yes(r['Editor Paid']),paymentBatch:r['Payment Batch']||'',month:r.Month||'',timesDelivered:r['Times Delivered']||0,notionId:nid,notionUrl:r.url,created:isoDay(r.createdTime)||''};
+      if(f.status==='Delivered'&&f.delivered)f.firstDelivered=f.delivered;
+      let old=D.tasks[id];
+      if(!old){const adopt=tasks().find(t=>!t.notionId&&t.title===f.title);if(adopt){old={...D.tasks[adopt.id]};writes.push(['del','tasks',adopt.id])}}
+      if(!old){writes.push(['tasks',id,{priority:'normal',assignees:[],...f,history:[{s:f.status,at:nowISO(),by:'import'}],histFromImport:true,activity:[{at:nowISO(),by:'',text:'imported from Notion'}]}]);created++;continue}
+      const changed={};for(const k in f){if(k==='firstDelivered'&&old.firstDelivered)continue;if(JSON.stringify(old[k]??null)!==JSON.stringify(f[k]??null))changed[k]=f[k]}
+      if(f.status===old.status&&!Object.keys(changed).length&&D.tasks[id]){same++;continue}
+      const nt={...old,...changed};
+      if(changed.status){nt.history=[...(old.history||[]),{s:f.status,at:nowISO(),by:'import'}];if(f.status==='Video Needs Revision')nt.revisions=(old.revisions||0)+1}
+      writes.push(['tasks',id,nt]);updated++;
+    }
+    importState.msg=`Writing ${writes.length} changes…`;render();
+    let done=0;const queue=[...writes];
+    const worker=async()=>{while(queue.length){const w=queue.shift();if(w[0]==='del')await del(w[1],w[2]);else await put(w[0],w[1],w[2]);done++;if(done%10===0||!queue.length){importState.pct=40+Math.round(done/Math.max(1,writes.length)*58);importState.msg=`Writing changes… ${done}/${writes.length}`;schedule()}}};
+    await Promise.all([1,2,3,4,5,6].map(worker));
+    const summary=`${rows.length} concepts read: ${created} new, ${updated} updated, ${same} unchanged. ${cr.length} creators.`;
+    saveSettings({lastImport:{at:nowISO(),by:myId(),summary,unmatched:[...unmatched],unknown:[...unknown],badNames:bad}});
+    importState={running:false,pct:100,msg:'Done. '+summary};toast('Notion import finished');
+  }catch(e){importState={running:false,pct:0,msg:'Import stopped.',err:mcpErr(e,'Notion')};}
+  render();
+}
+/* ---------- digest ---------- */
+function digestText(){
+  const t0=today(),open=tasks().filter(t=>!isDone(t));
+  const away=members().filter(m=>isAwayToday(m.id)).map(m=>m.name);
+  const od=open.filter(t=>dueOf(t)&&dueOf(t)<t0).sort((a,b)=>dueOf(a).localeCompare(dueOf(b)));
+  const stuck=open.filter(t=>{const a=stageAgeDays(t),g=targetDays(P(t.projectId),t.status);return a!=null&&g&&a>g});
+  const up=open.filter(t=>t.status==='Ready to upload').length;
+  const owed=tasks().filter(t=>typeOf(t)==='UGC'&&!t.creatorPaid&&t.creatorPrice&&!brands().find(b=>b.code===P(t.projectId)?.code)?.clientPays);
+  return `*WADs daily digest, ${niceY(t0)}*\nAway today: ${away.join(', ')||'nobody'}\nOverdue: ${od.length}${od.length?' (top: '+od.slice(0,5).map(t=>t.title).join(', ')+')':''}\nStuck past stage target: ${stuck.length}\nReady to upload waiting: ${up}\nCreator payments outstanding: ${owed.length} ($${owed.reduce((s,t)=>s+(+t.creatorPrice||0),0)})`;
+}
+async function maybeDigest(){
+  try{
+    const s=settings().slack||{};if(!s.toggles?.digest||!isAdmin()||!MCP||LOCAL)return;
+    const d=dow(today());if(d===0||d===6||hourDubai()<9)return;
+    const ref=DB.doc('meta/digest-'+today());
+    const l=await ref.acquire({holder:myUid||'x',ttlMs:60000});if(!l.acquired)return;
+    const g=await ref.get();if(g.exists&&g.data().posted)return;
+    await slack('digest',digestText());await ref.set({posted:true,at:nowISO()});
+  }catch(e){}
+}
+/* ---------- modals ---------- */
+function modal(html,onMount){$('#modal').innerHTML=`<div class="modalbg" id="mbg"><div class="modal">${html}</div></div>`;if(onMount)onMount()}
+function closeModal(){$('#modal').innerHTML='';if(dirty){dirty=false;render()}}
+function leaveModal(forOther){
+  const m=me();
+  modal(`<h2>${forOther?'Log leave for someone':'Request leave'}</h2><div class="grid g2" style="margin-top:12px">${forOther?`<label class="f">Person<select id="lvWho">${memberOptions('',null,null,false)}</select></label>`:''}<label class="f">Type<select id="lvType"><option>paid vacation</option><option>sick</option><option>unpaid</option><option>unavailable (freelancer)</option></select></label><label class="f">First day<input type="date" id="lvFrom" value="${today()}"></label><label class="f">Last day<input type="date" id="lvTo" value="${today()}"></label></div><label class="f" style="margin-top:10px">Coverage plan and note<textarea id="lvNote" placeholder="Who covers your concepts while you're away"></textarea></label><div id="lvChecks" class="small" style="margin-top:8px"></div>${forOther?'<label class="row small" style="margin-top:8px"><input type="checkbox" id="lvApprove" checked> Approve straight away</label>':''}<div class="row" style="margin-top:14px"><div class="sp"></div><button class="btn" data-close>Cancel</button><button class="btn pri" id="lvSend">${forOther?'Save':'Send request'}</button></div>`,()=>{
+    const chk=()=>{const who=forOther?$('#lvWho').value:m?.id;const f=$('#lvFrom').value,t=$('#lvTo').value;if(!f||!t||!who){$('#lvChecks').innerHTML='';return}
+      const notice=daysBetween(today(),f);const n=daysBetween(f,t)+1;const need=n<=2?7:n<=5?21:35;
+      const clash=tasks().filter(x=>!isDone(x)&&involves(x,who)&&dueOf(x)>=f&&dueOf(x)<=t).length;
+      const same=leaves().filter(l=>l.member!==who&&l.status==='approved'&&l.from<=t&&l.to>=f&&M(l.member)?.level===M(who)?.level).map(l=>mName(l.member));
+      $('#lvChecks').innerHTML=[[notice>=need,`Notice: ${notice} days (suggested ${need} for ${n} day${n>1?'s':''})`],[!same.length,same.length?`Same role also off: ${same.join(', ')}`:'No one in the same role is off then'],[!clash,`${clash} of their open tasks are due in those dates`]].map(([ok,txt])=>`<div style="color:${ok?'var(--green)':'var(--amber)'}">${ok?'✓':'!'} ${esc(txt)}</div>`).join('')};
+    ['lvFrom','lvTo','lvWho'].forEach(i=>$('#'+i)?.addEventListener('change',chk));chk();
+    $('#lvSend').onclick=()=>{const who=forOther?$('#lvWho').value:m?.id;const f=$('#lvFrom').value,t=$('#lvTo').value;if(!who||!f||!t||t<f){toast('Check the dates','err');return}
+      const type=$('#lvType').value,note=$('#lvNote').value.trim();if(!forOther&&type!=='sick'&&!note){toast('Add a coverage plan','err');return}
+      const ap=forOther&&$('#lvApprove').checked;
+      put('leave','l'+uid(),{member:who,type,from:f,to:t,note,status:ap?'approved':'pending',by:myId(),at:nowISO(),...(ap?{decidedBy:myId(),decidedAt:nowISO()}:{})});
+      if(!ap){notifyAdmins(`${mName(who)} requested ${type} ${nice(f)} to ${nice(t)}`);slack('leave',`:palm_tree: ${mName(who)} requested ${type} ${nice(f)} to ${nice(t)}`)}
+      toast(ap?'Leave logged':'Request sent');closeModal()};
+  });
+}
+function invoiceModal(){
+  if(LOCAL||!myUid){toast('Invoices need the published page','err');return}
+  modal(`<h2>Submit an invoice</h2><div class="small muted">Only you and ops can see it. Ops get notified.</div><div class="grid g2" style="margin-top:12px"><label class="f">Period<input type="month" id="ivP" value="${monthKey(today())}"></label><label class="f">Currency<select id="ivC"><option>USD</option><option>GBP</option><option>EUR</option><option>AED</option><option>NGN</option></select></label><label class="f">Amount<input type="number" id="ivA"></label><label class="f">Link to the file<input id="ivL" placeholder="https://"></label></div><label class="f" style="margin-top:10px">Note<textarea id="ivN"></textarea></label><div class="row" style="margin-top:14px"><div class="sp"></div><button class="btn" data-close>Cancel</button><button class="btn pri" id="ivSend">Submit</button></div>`,()=>{
+    $('#ivSend').onclick=()=>{const a=$('#ivA').value;if(!a){toast('Add the amount','err');return}
+      const cur=D.invoices[myUid]?.items||[];put('invoices',myUid,{items:[{id:uid(),period:$('#ivP').value,currency:$('#ivC').value,amount:+a,link:$('#ivL').value.trim(),note:$('#ivN').value.trim(),at:nowISO(),status:'submitted'},...cur]});
+      notifyAdmins(`${me()?.name||'Someone'} submitted an invoice for ${monthName($('#ivP').value)}`);toast('Invoice submitted');closeModal()};
+  });
+}
+function bdayModal(){
+  const m=me();if(!m){toast('Link your account first','err');return}
+  modal(`<h2>Add your birthday</h2><div class="small muted">Day and month only.</div><div class="row" style="margin-top:12px"><select id="bdM">${MON.map((x,i)=>`<option value="${String(i+1).padStart(2,'0')}">${x}</option>`).join('')}</select><input type="number" id="bdD" min="1" max="31" placeholder="Day" style="width:80px"><div class="sp"></div><button class="btn" data-close>Cancel</button><button class="btn pri" id="bdSave">Save</button></div><div class="hint" style="margin-top:6px">Only admins can edit the team directory, so this goes to them to save.</div>`,()=>{
+    $('#bdSave').onclick=()=>{const d=+$('#bdD').value;if(!d||d>31){toast('Pick a day','err');return}const v=$('#bdM').value+'-'+String(d).padStart(2,'0');if(isAdmin())patch('members',m.id,{birthday:v});else notifyAdmins(`${m.name}'s birthday is ${nice('2026-'+v)}. Add it in People and access.`);toast('Saved');closeModal()};
+  });
+}
+function memberModal(id){
+  const m=id?M(id):{name:'',level:'editor',status:'active',employment:'full time',rate:80};
+  modal(`<h2>${id?'Edit person':'Add person'}</h2><div class="grid g2" style="margin-top:12px">
+   <label class="f">Name<input id="mN" value="${esc(m.name)}"></label><label class="f">Job title<input id="mT" value="${esc(m.title||'')}"></label>
+   <label class="f">Access level<select id="mL">${Object.entries(LEVELS).map(([k,v])=>`<option value="${k}"${m.level===k?' selected':''}>${v}</option>`).join('')}</select></label>
+   <label class="f">Naming code (initials)<input id="mC" value="${esc(m.code||'')}" class="mono"></label>
+   <label class="f">Employment<select id="mE">${['full time','freelancer'].map(x=>`<option${m.employment===x?' selected':''}>${x}</option>`).join('')}</select></label>
+   <label class="f">Status<select id="mS">${['active','inactive'].map(x=>`<option${m.status===x?' selected':''}>${x}</option>`).join('')}</select></label>
+   <label class="f">Weekly capacity (effort points)<input type="number" id="mCap" value="${esc(m.capacity??'')}" placeholder="${DEF_CAP[m.level]??5}"></label>
+   <label class="f">Rate per concept ($, editors)<input type="number" id="mR" value="${esc(m.rate??80)}"></label>
+   <label class="f">Pods (comma separated, optional)<input id="mP" value="${esc((m.pods||[]).join(', '))}"></label>
+   <label class="f">Client brands (codes, comma separated)<input id="mB" value="${esc((m.brands||[]).join(', '))}"></label>
+   <label class="f">Birthday (MM-DD)<input id="mBd" value="${esc(m.birthday||'')}" placeholder="03-21"></label>
+   <label class="f">Notion user id<input id="mNi" value="${esc(m.notionId||'')}"></label></div>
+   <label class="row small" style="margin-top:10px"><input type="checkbox" id="mPl" ${m.showInPlanner?'checked':''}> Show in planner (takes CS assignments)</label>
+   ${m.claudeId?`<div class="row small" style="margin-top:6px">Linked to a Claude account <button class="btn sm" id="mUnlink">Unlink</button></div>`:''}
+   <div class="row" style="margin-top:14px">${id?'<button class="btn danger" id="mDel">Delete</button>':''}<div class="sp"></div><button class="btn" data-close>Cancel</button><button class="btn pri" id="mSave">Save</button></div>`,()=>{
+    $('#mSave').onclick=()=>{const n=$('#mN').value.trim();if(!n){toast('Add a name','err');return}const cap=$('#mCap').value;
+      const o={...(id?D.members[id]:{}),name:n,title:$('#mT').value.trim(),level:$('#mL').value,code:$('#mC').value.trim().toUpperCase(),employment:$('#mE').value,status:$('#mS').value,capacity:cap===''?null:+cap,rate:+$('#mR').value||80,pods:$('#mP').value.split(',').map(s=>s.trim()).filter(Boolean),brands:$('#mB').value.split(',').map(s=>s.trim().toUpperCase()).filter(Boolean),birthday:$('#mBd').value.trim(),notionId:$('#mNi').value.trim(),showInPlanner:$('#mPl').checked};
+      put('members',id||'m'+uid(),o);closeModal()};
+    if(id){$('#mDel').onclick=()=>confirmBox('Delete '+m.name+'? Their tasks keep the assignment but show no name.',()=>{del('members',id);closeModal()},{ok:'Delete'});}
+    $('#mUnlink')&&($('#mUnlink').onclick=()=>{patch('members',id,{claudeId:''});closeModal()});
+  });
+}
+function confirmBox(msg,yes,opt={}){
+  const keep=$('#modal').innerHTML;
+  const wrap=document.createElement('div');wrap.className='modalbg';wrap.style.zIndex=80;
+  wrap.innerHTML=`<div class="modal" style="max-width:460px"><div style="font-weight:600">${esc(msg)}</div>${opt.input?'<textarea id="cbIn" style="margin-top:10px" placeholder="'+esc(opt.input)+'"></textarea>':''}<div class="row" style="margin-top:14px"><div class="sp"></div><button class="btn" id="cbNo">Cancel</button><button class="btn pri" id="cbYes">${esc(opt.ok||'Confirm')}</button></div></div>`;
+  document.body.appendChild(wrap);
+  wrap.querySelector('#cbNo').onclick=()=>wrap.remove();
+  wrap.querySelector('#cbYes').onclick=()=>{const v=opt.input?wrap.querySelector('#cbIn').value.trim():true;if(opt.input&&!v){toast('A note is required','err');return}wrap.remove();yes(v)};
+}
+function newTaskModal(projectId){
+  const ps=projects().filter(p=>!p.archived).sort((a,b)=>a.id.localeCompare(b.id));
+  modal(`<h2>New concept</h2><div class="grid g2" style="margin-top:12px"><label class="f">Project<select id="ntP">${ps.map(p=>`<option${p.id===projectId?' selected':''}>${esc(p.id)}</option>`).join('')}</select></label><label class="f">Type<select id="ntT">${TYPES.map(t=>`<option>${t}</option>`).join('')}</select></label><label class="f">Name<input id="ntN" class="mono"></label><label class="f">Strategist<select id="ntCs">${memberOptions(me()?.level==='cs'?me().id:'',['cs','admin'])}</select></label><label class="f">Script due<input type="date" id="ntSd"></label><label class="f">Edit due<input type="date" id="ntEd"></label></div><div class="row" style="margin-top:14px"><div class="sp"></div><button class="btn" data-close>Cancel</button><button class="btn pri" id="ntSave">Create</button></div>`,()=>{
+    const fill=()=>{const p=P($('#ntP').value);if(p)$('#ntN').value=`WAD_${p.code}${p.batch}_${$('#ntT').value}${nextNum(p.id,$('#ntT').value)}`};
+    $('#ntP').onchange=fill;$('#ntT').onchange=fill;fill();
+    $('#ntSave').onclick=()=>{const cs=$('#ntCs').value;if(cs){const a=availability(cs,$('#ntSd').value);if(!a.ok){toast(a.msg,'err');return}}const id=newTask({title:$('#ntN').value.trim(),projectId:$('#ntP').value,type:$('#ntT').value,cs,scriptDue:$('#ntSd').value,editDue:$('#ntEd').value});closeModal();UI.task=id;render()};
+  });
+}
+function projModal(id){
+  const p=id?P(id):{code:brands()[0]?.code,batch:1,targets:{},color:'#CBFF3D'};
+  modal(`<h2>${id?'Project settings':'New project'}</h2><div class="grid g2" style="margin-top:12px"><label class="f">Brand<select id="pB" ${id?'disabled':''}>${brands().map(b=>`<option value="${esc(b.code)}"${b.code===p.code?' selected':''}>${esc(b.name)} (${esc(b.code)})</option>`).join('')}</select></label><label class="f">Batch number<input type="number" id="pN" value="${esc(p.batch)}" ${id?'disabled':''}></label><label class="f">Client month<input id="pM" value="${esc(p.month||'')}" placeholder="Month 3"></label><label class="f">Colour<input type="color" id="pC" value="${esc(p.color||'#CBFF3D')}"></label><label class="f">Batch start<input type="date" id="pS" value="${esc(p.start||'')}"></label><label class="f">Batch due<input type="date" id="pD" value="${esc(p.due||'')}"></label></div><label class="f" style="margin-top:10px">Description<textarea id="pDesc">${esc(p.desc||'')}</textarea></label><div class="small muted" style="margin-top:10px;font-weight:600">Batch targets</div><div class="row">${TYPES.map(k=>`<label class="f">${k}<input type="number" min="0" data-tg="${k}" value="${esc(p.targets?.[k]||'')}" style="width:64px"></label>`).join('')}</div>
+  <div class="small muted" style="margin-top:12px;font-weight:600">Automation rules (on top of the default WADs rules)</div><div id="rules">${(p.rules||[]).map((r,i)=>ruleRow(r,i)).join('')}</div><button class="btn sm" id="addRule" style="margin-top:6px">Add rule</button>
+  <div class="row" style="margin-top:14px">${id?`<label class="row small"><input type="checkbox" id="pA" ${p.archived?'checked':''}> Archived</label>`:''}<div class="sp"></div>${id?'<button class="btn danger" id="pDel">Delete</button>':''}<button class="btn" data-close>Cancel</button><button class="btn pri" id="pSave">Save</button></div>`,()=>{
+    $('#addRule').onclick=()=>{$('#rules').insertAdjacentHTML('beforeend',ruleRow({when:'Ready to upload',do:'notify'},$('#rules').children.length))};
+    $('#pSave').onclick=()=>{const code=$('#pB').value,batch=+$('#pN').value;const pid=id||code+batch;if(!id&&D.projects[pid]){toast('That batch already exists','err');return}
+      const targets={};document.querySelectorAll('[data-tg]').forEach(i=>{if(+i.value)targets[i.dataset.tg]=+i.value});
+      const rules=[...document.querySelectorAll('.rrow')].map(r=>({when:r.querySelector('.rw').value,do:r.querySelector('.rd').value,value:r.querySelector('.rv').value}));
+      put('projects',pid,{...(id?D.projects[id]:{created:today()}),code,batch,name:brandName(code)+' batch '+batch,month:$('#pM').value.trim(),color:$('#pC').value,start:$('#pS').value,due:$('#pD').value,desc:$('#pDesc').value.trim(),targets,rules,archived:id?$('#pA').checked:false});closeModal();if(!id)go('project:'+pid)};
+    if(id)$('#pDel').onclick=()=>{const n=tasks().filter(t=>t.projectId===id).length;confirmBox(`Delete ${id} and its ${n} concepts from the app? Notion isn't affected; a re-import brings them back.`,()=>{tasks().filter(t=>t.projectId===id).forEach(t=>del('tasks',t.id));del('projects',id);closeModal();go('projects')},{ok:'Delete'})};
+  });
+}
+function ruleRow(r,i){return `<div class="row rrow" style="margin-top:6px"><span class="small">When moved to</span><select class="rw">${ST.map(s=>`<option${s===r.when?' selected':''}>${esc(s)}</option>`).join('')}</select><select class="rd">${[['notify','notify assignees'],['priority','set priority'],['assign','add assignee'],['due','set edit due N days later']].map(([k,v])=>`<option value="${k}"${r.do===k?' selected':''}>${v}</option>`).join('')}</select><input class="rv" value="${esc(r.value||'')}" placeholder="value (priority / member id / days)" style="width:170px"><button class="btn sm" onclick="this.parentNode.remove()">×</button></div>`}
+function addSeveralModal(pid){
+  modal(`<h2>Add several</h2><div class="small muted">One concept per line. Names like WAD_${esc(P(pid)?.code)}${esc(P(pid)?.batch)}_UGC9 keep their type; anything else becomes a MUP with the next number.</div><textarea id="asT" style="min-height:180px;margin-top:10px" class="mono"></textarea><div class="row" style="margin-top:12px"><div class="sp"></div><button class="btn" data-close>Cancel</button><button class="btn pri" id="asGo">Add</button></div>`,()=>{
+    $('#asGo').onclick=()=>{const p=P(pid);let n=0;$('#asT').value.split('\n').map(s=>s.trim()).filter(Boolean).forEach(line=>{let title=line.toUpperCase().replace(/\s+/g,'_');if(!parseName(title))title=`WAD_${p.code}${p.batch}_MUP${nextNum(pid,'MUP')}`;newTask({title,projectId:pid});n++});toast(`Added ${n} concepts`);closeModal()};
+  });
+}
+function createConceptsModal(pid,i){
+  const pl=D.plans[pid],a=pl.assignments[i],p=P(a.projectId),mid=pid.split('_')[1];
+  const fri=addDays(UI.week,4);
+  const made=t=>tasks().filter(x=>x.planRef===pid+'#'+a.id&&typeOf(x)===t).length;
+  const plan=TYPES.filter(k=>(+a.counts?.[k]||0)-made(k)>0).map(k=>{const n=(+a.counts[k])-made(k);const s=nextNum(p.id,k);return {k,n,nums:Array.from({length:n},(_,j)=>s+j)}});
+  modal(`<h2>Create concepts for ${esc(mName(mid))}</h2><div class="small muted">${esc(p.id)} · each concept is named WAD_${esc(p.code)}${esc(p.batch)}_TYPE# with the next free number in this batch.</div><table style="margin-top:10px">${plan.map(x=>`<tr><td><b>${x.k}</b> × ${x.n}</td><td class="mono small">${x.nums.map(n=>`WAD_${esc(p.code)}${esc(p.batch)}_${x.k}${n}`).join(', ')}</td></tr>`).join('')}</table><div class="grid g2" style="margin-top:10px"><label class="f">Script due<input type="date" id="ccS" value="${fri}"></label><label class="f">Edit due (optional)<input type="date" id="ccE"></label></div><div class="row" style="margin-top:14px"><div class="sp"></div><button class="btn" data-close>Cancel</button><button class="btn pri" id="ccGo">Create ${plan.reduce((s,x)=>s+x.n,0)} concepts</button></div>`,()=>{
+    $('#ccGo').onclick=()=>{const a2=availability(mid,$('#ccS').value);if(!a2.ok){toast(a2.msg,'err');return}let n=0;plan.forEach(x=>x.nums.forEach(num=>{newTask({title:`WAD_${p.code}${p.batch}_${x.k}${num}`,projectId:p.id,type:x.k,cs:mid,scriptDue:$('#ccS').value,editDue:$('#ccE').value,planRef:pid+'#'+a.id});n++}));if(mid!==myId())notify(mid,`${n} concepts created for you in ${p.id}`);toast(`Created ${n} concepts`);closeModal()};
+  });
+}
+/* ---------- events ---------- */
+document.addEventListener('click',e=>{
+  const el=e.target.closest('[data-go],[data-task],[data-act],[data-view],[data-ins],[data-cr],[data-close],[data-wk],[data-sw],[data-cal],[data-sort],[data-srt],[data-person],[data-paydet],[data-paymark],[data-invpaid],[data-uploaded],[data-capprove],[data-cchanges],[data-linkok],[data-linkno],[data-lvok],[data-lvno],[data-lvdel],[data-editm],[data-addasg],[data-delasg],[data-mkc],[data-subdel],[data-brdel],[data-tldel]');
+  if(e.target.id==='mbg'){closeModal();return}
+  const id=e.target.id;
+  if(id==='themeBtn'){const d=document.documentElement.classList.toggle('dark');lsSet('wads.dark',d);render();return}
+  if(id==='hamb'){$('#side').classList.toggle('open');return}
+  if(id==='stopPrev'){e.preventDefault();UI.previewAs='';render();return}
+  if(id==='closeDrawer'){UI.task=null;renderDrawer();return}
+  if(id==='newTaskBtn'){newTaskModal(UI.page==='project'?UI.param:'');return}
+  if(id==='addOne'){newTaskModal(UI.param);return}
+  if(id==='addSeveral'){addSeveralModal(UI.param);return}
+  if(id==='projSettings'){projModal(UI.param);return}
+  if(id==='newProj'){projModal();return}
+  if(id==='saveDoc'){patch('projects',UI.param,{doc:$('#projDoc').value});toast('Saved');return}
+  if(id==='linkSend'){const v=$('#linkPick').value;if(!v){toast('Pick your name','err');return}put('linkreqs',myUid,{member:v,at:nowISO()});return}
+  if(id==='markRead'){const m=me();put('notifs',m.id,{items:(D.notifs[m.id]?.items||[]).map(x=>({...x,read:true}))});return}
+  if(id==='addMember'){memberModal();return}
+  if(id==='logLeave'){leaveModal(true);return}
+  if(id==='runImport'){runImport();return}
+  if(id==='slSave'){const tg={};document.querySelectorAll('[data-sltg]').forEach(c=>tg[c.dataset.sltg]=c.checked);saveSettings({slack:{main:$('#slMain').value.trim(),ops:$('#slOps').value.trim(),toggles:tg}});toast('Slack settings saved');return}
+  if(id==='slTest'){slack('test','WADs Workspace test message ✅').then(()=>toast('Test message sent (check the channel)'));return}
+  if(id==='slDigest'){slack('test',digestText()).then(()=>toast('Digest posted'));return}
+  if(id==='brAdd'){const b=collectTable('br');b.push({code:'',name:'',tracker:'',target:5,clientPays:false});saveSettings({brands:b});return}
+  if(id==='brSave'){const b=collectTable('br').filter(x=>x.code);b.forEach(x=>x.code=x.code.toUpperCase());saveSettings({brands:b});toast('Brands saved');return}
+  if(id==='tlAdd'){const t=collectTable('tl');t.push({name:'New tool',owner:'',desc:'',url:''});saveSettings({tools:t});return}
+  if(id==='tlSave'){saveSettings({tools:collectTable('tl').filter(x=>x.name)});toast('Tools saved');return}
+  if(id==='copyWeek'){const prev=addDays(UI.week,-7);Object.entries(D.plans).filter(([k])=>k.startsWith(prev+'_')).forEach(([k,v])=>{const nk=UI.week+'_'+k.split('_')[1];if(!D.plans[nk])put('plans',nk,{assignments:(v.assignments||[]).map(a=>({...a,id:uid()}))})});toast('Copied last week\'s plan');return}
+  if(id==='delTask'){const t=T(UI.task);if(t)confirmBox(`Delete ${t.title} from the app?${t.notionId?' A re-import brings it back from Notion.':''}`,()=>{del('tasks',t.id);UI.task=null;renderDrawer()},{ok:'Delete'});return}
+  if(id==='subAdd'){const t=T(UI.task),txt=$('#subText').value.trim(),who=$('#subWho').value;if(!txt)return;if(who){const a=availability(who,dueOf(t));if(!a.ok){toast(a.msg,'err');return}}put('tasks',t.id,{...D.tasks[t.id],subtasks:[...(t.subtasks||[]),{text:txt,who,done:false}]});return}
+  if(id==='timerStart'){const r=lsGet('wads.timer',null);if(r)stopTimer();lsSet('wads.timer',{task:UI.task,start:Date.now()});render();return}
+  if(id==='timerStop'){stopTimer();return}
+  if(id==='cSend'){const t=T(UI.task),txt=$('#cText').value.trim();if(!txt)return;const c={by:myId(),at:nowISO(),text:txt};put('tasks',t.id,{...D.tasks[t.id],comments:[...(t.comments||[]),c],activity:act(t,'commented')});members().forEach(m=>{const fn=m.name.split(' ')[0];if(new RegExp('@'+fn.replace(/[^\w]/g,''),'i').test(txt)&&m.id!==myId())notify(m.id,`${me()?.name||'Someone'} mentioned you on ${t.title}`,t.id)});[t.cs,t.editor].filter(x=>x&&x!==myId()).forEach(x=>notify(x,`New comment on ${t.title}`,t.id));return}
+  if(!el)return;
+  const ds=el.dataset;
+  if(ds.close!==undefined){closeModal();return}
+  if(ds.go){e.preventDefault();go(ds.go);return}
+  if(ds.act){if(ds.act==='leave')leaveModal(false);if(ds.act==='invoice')invoiceModal();if(ds.act==='bday')bdayModal();return}
+  if(ds.view){UI.view=ds.view;lsSet('wads.view',ds.view);render();return}
+  if(ds.ins){UI.tab.ins=ds.ins;render();return}
+  if(ds.cr){UI.tab.cr=ds.cr;render();return}
+  if(ds.wk){UI.week=ds.wk==='0'?monday(today()):addDays(UI.week,+ds.wk);render();return}
+  if(ds.sw){UI.scoreWeek=addDays(UI.scoreWeek,+ds.sw);render();return}
+  if(ds.cal){const [y,m]=UI.calMonth.split('-').map(Number);const d=new Date(Date.UTC(y,m-1+ +ds.cal,1));UI.calMonth=d.toISOString().slice(0,7);render();return}
+  if(ds.sort){UI.sort.list=ds.sort;render();return}
+  if(ds.srt){const [k,f]=ds.srt.split(':');UI.sort[k]=f;render();return}
+  if(ds.person){UI.tab.person=ds.person;render();return}
+  if(ds.paydet){UI.tab.paydet=UI.tab.paydet===ds.paydet?'':ds.paydet;render();return}
+  if(ds.paymark){const mk=UI.payMonth,r=payRows(mk).find(x=>x.mid===ds.paymark);const batch=monthName(mk);const pm=ds.paymark;confirmBox(`Mark ${mName(pm)}'s ${batch} payout ($${r.owed}) as paid today?`,()=>{const cur=D.payouts[mk]||{paid:{}};put('payouts',mk,{paid:{...cur.paid,[pm]:{date:today(),batch,amount:r.owed,by:myId()}}});notify(pm,`Your ${batch} payout ($${r.owed}) was marked as paid`);slack('payout',`:moneybag: ${mName(pm)}'s ${batch} payout marked paid`);UI.tab.paydet=pm;toast('Marked as paid. Tick Editor Paid in Notion on the listed concepts.')},{ok:'Mark as paid'});return}
+  if(ds.invpaid){const [u,iid]=ds.invpaid.split('|');const cur=D.invoices[u]?.items||[];put('invoices',u,{items:cur.map(x=>x.id===iid?{...x,status:'paid',paidAt:nowISO()}:x)});const m=members().find(x=>x.claudeId===u);if(m)notify(m.id,'Your invoice was marked as paid');return}
+  if(ds.uploaded){setStatus(ds.uploaded,'Delivered');toast('Delivered in the app. Now set it to Delivered in Notion.');return}
+  if(ds.capprove){const t=T(ds.capprove);put('tasks',t.id,{...D.tasks[t.id],clientApproved:true,activity:act(t,'approved (client)')});[t.cs,t.editor].forEach(x=>notify(x,`${t.title} was approved by the client`,t.id));return}
+  if(ds.cchanges){const t=T(ds.cchanges);confirmBox('Request changes on '+t.title,note=>{put('tasks',t.id,{...D.tasks[t.id],comments:[...(t.comments||[]),{by:myId(),at:nowISO(),text:'Client change request: '+note.trim()}]});setStatus(t.id,'Video Needs Revision');[t.cs,t.editor,...(t.assignees||[])].filter(Boolean).forEach(x=>notify(x,`Client requested changes on ${t.title}`,t.id));slack('client',`:pencil2: Client requested changes on ${t.title}: ${note.trim()}`)},{input:'What should change?',ok:'Send'});return}
+  if(ds.linkok){const r=D.linkreqs[ds.linkok];if(r){patch('members',r.member,{claudeId:ds.linkok});del('linkreqs',ds.linkok)}return}
+  if(ds.linkno){del('linkreqs',ds.linkno);return}
+  if(ds.lvok||ds.lvno){const lid=ds.lvok||ds.lvno,l=D.leave[lid];const ok=!!ds.lvok;const doIt=()=>{patch('leave',lid,{status:ok?'approved':'declined',decidedBy:myId(),decidedAt:nowISO()});notify(l.member,`Your leave ${nice(l.from)} to ${nice(l.to)} was ${ok?'approved':'declined'}`);slack('leave',`${mName(l.member)}'s leave ${nice(l.from)} to ${nice(l.to)} was ${ok?'approved':'declined'}`)};const clash=ok?tasks().filter(t=>!isDone(t)&&involves(t,l.member)&&dueOf(t)>=l.from&&dueOf(t)<=l.to).length:0;if(clash)confirmBox(`${clash} of their open tasks are due in those dates. Approve anyway?`,doIt,{ok:'Approve'});else doIt();return}
+  if(ds.lvdel){const x=ds.lvdel;confirmBox('Remove this leave?',()=>del('leave',x),{ok:'Remove'});return}
+  if(ds.editm){memberModal(ds.editm);return}
+  if(ds.addasg){const pl=D.plans[ds.addasg]||{assignments:[]};put('plans',ds.addasg,{...pl,assignments:[...(pl.assignments||[]),{id:uid(),projectId:'',counts:{},research:false,note:''}]});return}
+  if(ds.delasg){const pl=D.plans[ds.delasg];put('plans',ds.delasg,{...pl,assignments:pl.assignments.filter((_,i)=>i!==+ds.i)});return}
+  if(ds.mkc){createConceptsModal(ds.mkc,+ds.i);return}
+  if(ds.subdel){const t=T(UI.task);put('tasks',t.id,{...D.tasks[t.id],subtasks:(t.subtasks||[]).filter((_,i)=>i!==+ds.subdel)});return}
+  if(ds.brdel){const b=collectTable('br');b.splice(+ds.brdel,1);saveSettings({brands:b});return}
+  if(ds.tldel){const t=collectTable('tl');t.splice(+ds.tldel,1);saveSettings({tools:t});return}
+  if(ds.task){if(e.target.closest('a[href^="http"]'))return;e.preventDefault();UI.task=ds.task;$('#gres')&&($('#gres').innerHTML='');renderDrawer();return}
+});
+function stopTimer(){const r=lsGet('wads.timer',null);lsSet('wads.timer',null);clearInterval(timerTick);if(!r)return;const t=T(r.task);const mins=Math.max(1,Math.round((Date.now()-r.start)/60000));if(t)put('tasks',t.id,{...D.tasks[t.id],time:[...(t.time||[]),{by:myId(),mins,at:nowISO()}]});toast(`Logged ${mins} min`);render()}
+document.addEventListener('change',e=>{
+  const el=e.target,ds=el.dataset;
+  if(el.id==='previewAs'){UI.previewAs=el.value;render();return}
+  if(el.id==='projArch'){UI.tab.projArch=el.checked;render();return}
+  if(el.id==='payMonth'){UI.payMonth=el.value;render();return}
+  if(el.id==='shoots'){put('weeks',UI.week,{...(D.weeks[UI.week]||{}),shoots:el.value});return}
+  if(el.id==='crToggle'){saveSettings({clientReview:el.checked});return}
+  if(['fwho','fprio','ftype','fcreator'].includes(el.id)){UI.filters[el.id.slice(1)]=el.value;render();return}
+  if(el.id==='fdone'){UI.filters.done=el.checked;render();return}
+  if(el.id==='fempty'){UI.showEmpty=el.checked;render();return}
+  if(ds.planoff){const pl=D.plans[ds.planoff]||{assignments:[]};put('plans',ds.planoff,{...pl,off:el.checked});return}
+  if(ds.asg){const pl=D.plans[ds.asg];const a=[...pl.assignments];const i=+ds.i;const cur={...a[i]};if(ds.k.startsWith('c.')){cur.counts={...(cur.counts||{}),[ds.k.slice(2)]:+el.value||0}}else cur[ds.k]=el.type==='checkbox'?el.checked:el.value;a[i]=cur;put('plans',ds.asg,{...pl,assignments:a});return}
+  if(ds.inl){if(ds.inl==='status')setStatus(ds.id,el.value);else{const t=T(ds.id);put('tasks',t.id,{...D.tasks[t.id],priority:el.value,activity:act(t,'set priority to '+el.value)})}return}
+  if(!UI.task)return;
+  const t=T(UI.task);if(!t)return;
+  if(ds.f){const f=ds.f;let v=el.type==='number'?(el.value===''?null:+el.value):el.value;if(el.type==='url'||f==='title')v=String(v||'').trim();if(f==='status'){setStatus(t.id,v);return}if(f==='title'&&!v)return;if(['editDue','scriptDue'].includes(f)&&v){const bad=[t.cs,t.editor].filter(x=>x&&!availability(x,v).ok);if(bad.length)toast(`Heads up: ${bad.map(mName).join(', ')} is away before this date.`,'err')}put('tasks',t.id,{...D.tasks[t.id],[f]:v,activity:act(t,`set ${f} to ${v??'empty'}`)});return}
+  if(ds.fc){put('tasks',t.id,{...D.tasks[t.id],[ds.fc]:el.checked});return}
+  if(ds.assign){if(!assignField(t.id,ds.assign,el.value))el.value=t[ds.assign]||'';return}
+  if(ds.sub!==undefined){const s=[...(t.subtasks||[])];s[+ds.sub]={...s[+ds.sub],done:el.checked};put('tasks',t.id,{...D.tasks[t.id],subtasks:s});return}
+});
+document.addEventListener('input',e=>{
+  const el=e.target;
+  if(el.id==='gsearch'){const q=el.value.trim().toLowerCase();const box=$('#gres');if(!q){box.innerHTML='';return}const r=visibleTasks().filter(t=>t.title.toLowerCase().includes(q)).slice(0,12);box.innerHTML=`<div class="results">${r.map(t=>`<div data-task="${esc(t.id)}"><span class="mono">${esc(t.title)}</span> <span class="small muted">${esc(t.status)}</span></div>`).join('')||'<div class="muted">No matches</div>'}</div>`;return}
+  if(el.id==='fq'){UI.filters.q=el.value;clearTimeout(window._fq);window._fq=setTimeout(()=>{render();const f=$('#fq');if(f){f.focus();f.setSelectionRange(f.value.length,f.value.length)}},250);return}
+  if(el.id==='crq'){UI.filters.crq=el.value;clearTimeout(window._fq);window._fq=setTimeout(()=>{render();const f=$('#crq');if(f){f.focus();f.setSelectionRange(f.value.length,f.value.length)}},250)}
+});
+document.addEventListener('dragstart',e=>{const c=e.target.closest('[data-drag],[data-calt]');if(!c)return;e.dataTransfer.setData('text/plain',c.dataset.drag||c.dataset.calt);e.dataTransfer.effectAllowed='move'});
+document.addEventListener('dragover',e=>{const c=e.target.closest('[data-drop],[data-calday]');if(c){e.preventDefault();c.classList.add('over')}});
+document.addEventListener('dragleave',e=>{const c=e.target.closest('[data-drop],[data-calday]');if(c)c.classList.remove('over')});
+document.addEventListener('drop',e=>{const c=e.target.closest('[data-drop],[data-calday]');if(!c)return;e.preventDefault();c.classList.remove('over');const id=e.dataTransfer.getData('text/plain');const t=T(id);if(!t)return;
+  if(c.dataset.drop){if(level()==='client')return;setStatus(id,c.dataset.drop);return}
+  if(c.dataset.calday){const f=t.editDue?'editDue':'scriptDue';const v=c.dataset.calday;const bad=[t.cs,t.editor].filter(x=>x&&!availability(x,v).ok);if(bad.length)toast(`Heads up: ${bad.map(mName).join(', ')} is away before ${nice(v)}.`,'err');put('tasks',id,{...D.tasks[id],[f]:v,activity:act(t,`moved ${f==='editDue'?'edit':'script'} due to ${v}`)})}
+});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'){if($('#modal').innerHTML)closeModal();else if(UI.task){UI.task=null;renderDrawer()}}});
+if(lsGet('wads.dark',false))document.documentElement.classList.add('dark');
+boot();
+</script>
+</body>
+</html>
