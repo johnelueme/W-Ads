@@ -1,0 +1,139 @@
+// Reads WADs data from Notion (read only) with the NOTION_TOKEN integration.
+// One page (up to 100 rows) per call, so the browser can show progress and no call runs long.
+const { access, body } = require('./_auth');
+
+const DS = {
+  tasks: '29130c7c-b759-810c-b761-000bf1799f7a',
+  brands: '29130c7c-b759-806d-a019-000bf34e2f7c',
+  creators: '57d053a8-b0d2-4f27-828c-24d8f26df13b',
+  logins: '3d730c7c-b759-8011-a2c7-000b625b10c6'
+};
+
+async function notion(path, method, payload) {
+  for (let i = 0; i < 5; i++) {
+    const r = await fetch('https://api.notion.com/v1' + path, {
+      method: method || 'GET',
+      headers: {
+        authorization: 'Bearer ' + process.env.NOTION_TOKEN,
+        'notion-version': '2025-09-03',
+        'content-type': 'application/json'
+      },
+      body: payload ? JSON.stringify(payload) : undefined
+    });
+    if (r.status === 429 || r.status >= 500) {
+      await new Promise(s => setTimeout(s, (Number(r.headers.get('retry-after')) || 1) * 1000));
+      continue;
+    }
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) {
+      const e = new Error(j.message || 'Notion error ' + r.status);
+      e.status = r.status; e.code = j.code; throw e;
+    }
+    return j;
+  }
+  throw new Error('Notion is busy. Try again in a minute.');
+}
+
+const txt = a => (a || []).map(x => x.plain_text || '').join('');
+
+function val(p, out, name, people) {
+  if (!p) return;
+  switch (p.type) {
+    case 'title': case 'rich_text': out[name] = txt(p[p.type]); break;
+    case 'select': case 'status': out[name] = p[p.type] ? p[p.type].name : null; break;
+    case 'multi_select': out[name] = (p.multi_select || []).map(o => o.name); break;
+    case 'date':
+      out[name] = p.date ? p.date.start : null;
+      out['date:' + name + ':start'] = p.date && p.date.start ? p.date.start.slice(0, 10) : null; break;
+    case 'people':
+      out[name] = (p.people || []).map(u => { if (u.name) people[u.id] = u.name; return 'user://' + u.id; }); break;
+    case 'relation': out[name] = (p.relation || []).map(r => 'https://www.notion.so/' + r.id.replace(/-/g, '')); break;
+    case 'checkbox': out[name] = p.checkbox ? '__YES__' : '__NO__'; break;
+    case 'number': out[name] = p.number; break;
+    case 'url': out[name] = p.url; break;
+    case 'email': out[name] = p.email; break;
+    case 'phone_number': out[name] = p.phone_number; break;
+    case 'formula': {
+      const f = p.formula || {};
+      if (f.type === 'boolean') out[name] = f.boolean ? '__YES__' : '__NO__';
+      else if (f.type === 'date') {
+        out[name] = f.date ? f.date.start : null;
+        out['date:' + name + ':start'] = f.date && f.date.start ? f.date.start.slice(0, 10) : null;
+      } else out[name] = f[f.type] ?? null;
+      break;
+    }
+    case 'rollup': {
+      const r = p.rollup || {};
+      if (r.type === 'array') out[name] = (r.array || []).map(x => { const o = {}; val(x, o, 'v', people); return o.v; });
+      else if (r.type === 'date') out[name] = r.date ? r.date.start : null;
+      else out[name] = r[r.type] ?? null;
+      break;
+    }
+    case 'unique_id': out[name] = p.unique_id ? (p.unique_id.prefix ? p.unique_id.prefix + '-' : '') + p.unique_id.number : null; break;
+    case 'created_time': out[name] = p.created_time; break;
+    case 'last_edited_time': out[name] = p.last_edited_time; break;
+    case 'created_by': case 'last_edited_by': { const u = p[p.type]; if (u && u.name) people[u.id] = u.name; out[name] = u ? 'user://' + u.id : null; break; }
+    default: out[name] = null;
+  }
+}
+
+function rowOf(page, people) {
+  const o = { url: page.url, createdTime: page.created_time };
+  for (const [k, p] of Object.entries(page.properties || {})) val(p, o, k, people);
+  return o;
+}
+
+async function taskFilter(cutoff) {
+  const ds = await notion('/data_sources/' + DS.tasks);
+  const props = ds.properties || {};
+  const st = props.Status && props.Status.type;
+  if (!['status', 'select'].includes(st) || !/^\d{4}-\d{2}-\d{2}$/.test(cutoff || '')) return undefined;
+  const or = [
+    { property: 'Status', [st]: { is_empty: true } },
+    { property: 'Status', [st]: { does_not_equal: 'Delivered' } }
+  ];
+  if (props['Date Delivered'] && props['Date Delivered'].type === 'date')
+    or.push({ property: 'Date Delivered', date: { on_or_after: cutoff } });
+  return { or };
+}
+
+module.exports = async (req, res) => {
+  try {
+    if (req.method !== 'POST') return res.status(405).json({ error: 'POST only' });
+    if (!process.env.NOTION_TOKEN) return res.status(500).json({ code: 'server_not_connected', error: 'NOTION_TOKEN is missing in Vercel settings.' });
+    const who = await access(req);
+    if (!who) return res.status(401).json({ code: 'unauthorized', error: 'Sign in with an email that is on the team.' });
+    const b = body(req);
+    const part = b.part, cursor = b.cursor || undefined;
+
+    if (part === 'users') {
+      const q = new URLSearchParams({ page_size: '100' });
+      if (cursor) q.set('start_cursor', cursor);
+      const j = await notion('/users?' + q);
+      return res.json({
+        rows: (j.results || []).filter(u => u.type !== 'bot').map(u => ({ id: u.id, name: u.name || '' })),
+        next: j.has_more ? j.next_cursor : null
+      });
+    }
+    if (part === 'user') {
+      try { const u = await notion('/users/' + encodeURIComponent(b.id || '')); return res.json({ name: u.name || '' }); }
+      catch { return res.json({ name: '' }); }
+    }
+    if (!DS[part]) return res.status(400).json({ error: 'Unknown part' });
+    if (part === 'logins' && !who.fulltime) return res.status(403).json({ code: 'forbidden', error: 'Logins are for full-time team members only.' });
+
+    const q = { page_size: 100 };
+    if (cursor) q.start_cursor = cursor;
+    if (part === 'tasks') { const f = await taskFilter(b.cutoff); if (f) q.filter = f; }
+    const j = await notion('/data_sources/' + DS[part] + '/query', 'POST', q);
+    const people = {};
+    const rows = (j.results || []).filter(p => p.object === 'page' && !p.in_trash && !p.archived).map(p => rowOf(p, people));
+    return res.json({ rows, people, next: j.has_more ? j.next_cursor : null });
+  } catch (e) {
+    const code = e.status === 401 ? 'needs_reauth' : e.status === 404 || e.code === 'object_not_found' ? 'tool_error' : e.status === 429 ? 'rate_limited' : 'tool_error';
+    const msg = e.code === 'object_not_found'
+      ? 'The Notion integration can\'t see that database. In Notion, open it, then ••• > Connections > add WADs Workspace.'
+      : String(e.message || e);
+    return res.status(502).json({ code, error: msg });
+  }
+};
