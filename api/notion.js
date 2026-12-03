@@ -13,7 +13,7 @@ const DS = {
 const WANT = {
   tasks: ['Concept', 'Status', 'Brands', 'CS', 'Editor', 'ASSIGNED', 'Edit Started Date', 'Edit Due Date', 'Date Delivered', 'Date Paid',
     'Script Link ', 'Frame Link ', 'Raw Footage', 'Creator Profile', 'Creator Price', 'Creator Paid?', 'Invoiced?', 'Editor Price',
-    'Editor Paid', 'Payment Batch', 'Month', 'Times Delivered'],
+    'Editor Paid', 'Payment Batch', 'Month', 'Times Delivered', 'Script Due Date'],
   brands: ['Brand Name', 'Status'],
   creators: ['Creator', 'Email', 'Stage', 'Rate', 'Country', 'Platform', 'Portfolio', 'Good fit for'],
   logins: ['App Name', 'Email', 'Passwords', 'Notes']
@@ -39,13 +39,14 @@ async function propsFor(part) {
   return { qs: qs(ids.concat(extra)), safeQs: qs(ids), extra, rename, all: Object.values(byNorm) };
 }
 
+let VER = '2025-09-03';
 async function notion(path, method, payload) {
   for (let i = 0; i < 5; i++) {
     const r = await fetch('https://api.notion.com/v1' + path, {
       method: method || 'GET',
       headers: {
         authorization: 'Bearer ' + process.env.NOTION_TOKEN,
-        'notion-version': '2025-09-03',
+        'notion-version': VER,
         'content-type': 'application/json'
       },
       body: payload ? JSON.stringify(payload) : undefined
@@ -134,8 +135,39 @@ module.exports = async (req, res) => {
     const who = await access(req);
     if (!who) return res.status(401).json({ code: 'unauthorized', error: 'Sign in with an email that is on the team.' });
     const b = body(req);
+    VER = (b.ver && who.admin && /^\d{4}-\d{2}-\d{2}$/.test(b.ver)) ? b.ver : '2025-09-03';
     const part = b.part, cursor = b.cursor || undefined;
 
+    if (b.action === 'create') {
+      // The only write: the CS planner creates new concepts in All Tasks.
+      if (!who.fulltime) return res.status(403).json({ code: 'forbidden', error: 'Only full-time team members can create concepts.' });
+      const items = Array.isArray(b.items) ? b.items.slice(0, 40) : [];
+      const ds = await notion('/data_sources/' + DS.tasks);
+      const props = ds.properties || {};
+      const byNorm = {}; for (const [n, p] of Object.entries(props)) byNorm[norm(n)] = { name: n, type: p.type };
+      const P = n => byNorm[norm(n)];
+      const sd = P('Script Due Date') || P('Script Due');
+      const idOk = v => /^[0-9a-f]{32}$/i.test(String(v || '').replace(/-/g, ''));
+      const out = [];
+      for (const it of items) {
+        const title = String(it.title || '').trim().slice(0, 200);
+        if (!title) { out.push({ ok: false, error: 'No name' }); continue; }
+        const pr = {};
+        pr[(P('Concept') || { name: 'Concept' }).name] = { title: [{ text: { content: title } }] };
+        const st = P('Status');
+        if (st) pr[st.name] = st.type === 'select' ? { select: { name: 'Scripting' } } : { status: { name: 'Scripting' } };
+        if (P('CS') && idOk(it.cs)) pr[P('CS').name] = { people: [{ id: it.cs }] };
+        if (P('Brands') && idOk(it.brand)) pr[P('Brands').name] = { relation: [{ id: it.brand }] };
+        if (P('ASSIGNED')) pr[P('ASSIGNED').name] = { date: { start: new Date().toISOString().slice(0, 10) } };
+        if (sd && /^\d{4}-\d{2}-\d{2}$/.test(it.scriptDue || '')) pr[sd.name] = { date: { start: it.scriptDue } };
+        if (P('Edit Due Date') && /^\d{4}-\d{2}-\d{2}$/.test(it.editDue || '')) pr[P('Edit Due Date').name] = { date: { start: it.editDue } };
+        try {
+          const pg = await notion('/pages', 'POST', { parent: { type: 'data_source_id', data_source_id: DS.tasks }, properties: pr });
+          out.push({ ok: true, id: pg.id, url: pg.url });
+        } catch (e) { out.push({ ok: false, error: String(e.message || e) }); }
+      }
+      return res.json({ results: out, scriptDueColumn: !!sd });
+    }
     if (part === 'users') {
       const q = new URLSearchParams({ page_size: '100' });
       if (cursor) q.set('start_cursor', cursor);
@@ -158,6 +190,16 @@ module.exports = async (req, res) => {
     // (A server-side date filter here silently dropped every Delivered concept.)
     const pf = await propsFor(part);
     if (b.debug) return res.json({ properties: pf.all, matched: pf.rename, extra: pf.extra });
+    if (b.probe && who.admin) {
+      // Admin-only diagnostics: how Notion shows one page to this integration.
+      const id = String(b.probe).replace(/[^0-9a-f-]/gi, '');
+      const out = {};
+      try { const pg = await notion('/pages/' + id); out.page = Object.fromEntries(Object.entries(pg.properties || {}).map(([k, v]) => [k, { id: v.id, type: v.type, v: v[v.type] }])); } catch (e) { out.pageErr = e.message; }
+      for (const pid of [].concat(b.pids || [])) {
+        try { out['prop:' + pid] = await notion('/pages/' + id + '/properties/' + pid); } catch (e) { out['prop:' + pid] = { err: e.message }; }
+      }
+      return res.json(out);
+    }
     let j;
     try { j = await notion('/data_sources/' + DS[part] + '/query' + pf.qs, 'POST', q); }
     catch (e) { if (!pf.extra.length || e.status !== 400) throw e; j = await notion('/data_sources/' + DS[part] + '/query' + pf.safeQs, 'POST', q); }
