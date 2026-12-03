@@ -30,7 +30,8 @@ async function propsFor(part) {
   for (const [name, p] of Object.entries(props)) byNorm[norm(name)] = { name, id: p.id, type: p.type };
   const rename = {}, ids = [], extra = [];
   for (const want of WANT[part] || []) {
-    const hit = byNorm[norm(want)];
+    // Some columns are only visible to the integration through a copy formula named 'Prop <column>'.
+    const hit = byNorm[norm(want)] || byNorm[norm('Prop ' + want)] || byNorm[norm('App ' + want)];
     if (hit) { ids.push(hit.id); rename[hit.name] = want; }
     else extra.push(encodeURIComponent(want)); // not in Notion's column list for the integration: ask for it by name
   }
