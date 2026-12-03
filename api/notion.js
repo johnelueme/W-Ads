@@ -19,11 +19,21 @@ const WANT = {
   logins: ['App Name', 'Email', 'Passwords', 'Notes']
 };
 
-async function propsQuery(part) {
+const norm = n => String(n || '').replace(/[\s\u00a0\u200b]+/g, ' ').trim().toLowerCase();
+
+// Finds the wanted columns in the database by name (ignoring spacing and capitals).
+// Returns the query string and a map from Notion's own name to the name the app expects.
+async function propsFor(part) {
   const ds = await notion('/data_sources/' + DS[part]);
   const props = ds.properties || {};
-  const ids = (WANT[part] || []).map(n => props[n] && props[n].id).filter(Boolean);
-  return ids.length ? '?' + ids.map(id => 'filter_properties=' + id).join('&') : '';
+  const byNorm = {};
+  for (const [name, p] of Object.entries(props)) byNorm[norm(name)] = { name, id: p.id, type: p.type };
+  const rename = {}, ids = [];
+  for (const want of WANT[part] || []) {
+    const hit = byNorm[norm(want)];
+    if (hit) { ids.push(hit.id); rename[hit.name] = want; }
+  }
+  return { qs: ids.length ? '?' + ids.map(id => 'filter_properties=' + id).join('&') : '', rename, all: Object.values(byNorm) };
 }
 
 async function notion(path, method, payload) {
@@ -94,9 +104,9 @@ function val(p, out, name, people) {
   }
 }
 
-function rowOf(page, people) {
+function rowOf(page, people, rename) {
   const o = { url: page.url, createdTime: page.created_time };
-  for (const [k, p] of Object.entries(page.properties || {})) val(p, o, k, people);
+  for (const [k, p] of Object.entries(page.properties || {})) val(p, o, (rename && rename[k]) || k, people);
   return o;
 }
 
@@ -143,9 +153,11 @@ module.exports = async (req, res) => {
     if (cursor) q.start_cursor = cursor;
     // Tasks: read every concept. The browser keeps only open ones and recent deliveries.
     // (A server-side date filter here silently dropped every Delivered concept.)
-    const j = await notion('/data_sources/' + DS[part] + '/query' + (await propsQuery(part)), 'POST', q);
+    const pf = await propsFor(part);
+    if (b.debug) return res.json({ properties: pf.all, matched: pf.rename });
+    const j = await notion('/data_sources/' + DS[part] + '/query' + pf.qs, 'POST', q);
     const people = {};
-    const rows = (j.results || []).filter(p => p.object === 'page' && !p.in_trash && !p.archived).map(p => rowOf(p, people));
+    const rows = (j.results || []).filter(p => p.object === 'page' && !p.in_trash && !p.archived).map(p => rowOf(p, people, pf.rename));
     return res.json({ rows, people, next: j.has_more ? j.next_cursor : null });
   } catch (e) {
     const code = e.status === 401 ? 'needs_reauth' : e.status === 404 || e.code === 'object_not_found' ? 'tool_error' : e.status === 429 ? 'rate_limited' : 'tool_error';
