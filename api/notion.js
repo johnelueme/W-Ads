@@ -161,10 +161,25 @@ module.exports = async (req, res) => {
         if (P('ASSIGNED')) pr[P('ASSIGNED').name] = { date: { start: new Date().toISOString().slice(0, 10) } };
         if (sd && /^\d{4}-\d{2}-\d{2}$/.test(it.scriptDue || '')) pr[sd.name] = { date: { start: it.scriptDue } };
         if (P('Edit Due Date') && /^\d{4}-\d{2}-\d{2}$/.test(it.editDue || '')) pr[P('Edit Due Date').name] = { date: { start: it.editDue } };
+        if (P('Month') && /^Month \d{1,2}$/.test(it.month || '')) pr[P('Month').name] = { select: { name: it.month } };
+        const parent = { type: 'data_source_id', data_source_id: DS.tasks };
         try {
-          const pg = await notion('/pages', 'POST', { parent: { type: 'data_source_id', data_source_id: DS.tasks }, properties: pr });
+          const pg = await notion('/pages', 'POST', { parent, properties: pr });
           out.push({ ok: true, id: pg.id, url: pg.url });
-        } catch (e) { out.push({ ok: false, error: String(e.message || e) }); }
+        } catch (e) {
+          if (!/permission/i.test(e.message || '')) { out.push({ ok: false, error: String(e.message || e) }); continue; }
+          // Find which field Notion won't let the integration fill: create with the name only, then add the rest one by one.
+          const titleKey = Object.keys(pr)[0];
+          let pg;
+          try { pg = await notion('/pages', 'POST', { parent, properties: { [titleKey]: pr[titleKey] } }); }
+          catch (e2) { out.push({ ok: false, error: 'Notion won\'t let the integration create pages. In Notion: Settings, Integrations, WADs Workspace, Capabilities, tick Insert content and Update content. (' + e2.message + ')' }); continue; }
+          const skipped = [];
+          for (const [k, v] of Object.entries(pr)) {
+            if (k === titleKey) continue;
+            try { await notion('/pages/' + pg.id, 'PATCH', { properties: { [k]: v } }); } catch (e3) { skipped.push(k); }
+          }
+          out.push({ ok: true, id: pg.id, url: pg.url, skipped });
+        }
       }
       return res.json({ results: out, scriptDueColumn: !!sd });
     }
