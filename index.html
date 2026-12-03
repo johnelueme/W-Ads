@@ -120,6 +120,25 @@ tr.click:hover td{background:var(--soft)}
 .bar{height:6px;border-radius:3px;background:var(--soft);overflow:hidden;min-width:60px}
 .bar>i{display:block;height:100%;background:var(--ink2)}
 html.dark .bar>i{background:var(--lime)}
+.cpv{display:flex;gap:4px;background:var(--soft);padding:4px;border-radius:12px;width:max-content;margin-top:14px}
+.cpv a{padding:7px 14px;border-radius:9px;font-weight:600;font-size:13px;cursor:pointer;color:var(--muted)}
+.cpv a.on{background:var(--card);color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.08)}
+.tl{display:grid;grid-template-columns:150px 1fr 290px;border:1px solid var(--line);border-radius:14px;overflow:hidden;background:var(--card);margin-top:14px}
+.tl>div{padding:12px 14px;border-bottom:1px solid var(--line)}
+.tl .wk{background:var(--soft);font-weight:700;display:flex;flex-direction:column;justify-content:center}
+.tl .wk.now{background:var(--lime);color:#17151D}
+.tl .who{display:flex;flex-direction:column;gap:8px}
+.tl .cr{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.tl .cr b{min-width:96px}
+.bp{display:inline-flex;align-items:center;gap:5px;border-radius:999px;padding:2px 9px;font-size:12px;font-weight:600;color:#17151D}
+.bp.plan{background:transparent!important;border:1.5px dashed currentColor}
+.tl .comp{display:flex;flex-direction:column;gap:7px;border-left:1px solid var(--line)}
+.cb{display:grid;grid-template-columns:112px 1fr 44px;align-items:center;gap:6px;font-size:12px}
+.cb .t{height:7px;border-radius:4px;background:var(--soft);overflow:hidden}.cb .t i{display:block;height:100%;border-radius:4px}
+.cpcal .d{min-height:110px}
+.cpcal .d.we{opacity:.55}
+.cpcal .ce{display:flex;align-items:center;gap:4px;border-radius:7px;padding:3px 6px;margin-top:4px;font-size:11px;font-weight:600;color:#17151D;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.cpcal .ce .ini{background:rgba(255,255,255,.65);border-radius:999px;padding:0 5px;font-size:10px}
 .cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}
 .cal .d{background:var(--card);border:1px solid var(--line);border-radius:8px;min-height:96px;padding:4px;font-size:11px}
 .cal .d.hol{background:repeating-linear-gradient(45deg,var(--soft),var(--soft) 6px,var(--card) 6px,var(--card) 12px)}
@@ -466,7 +485,7 @@ function assignField(id,field,mid){
 }
 function newTask(o){
   const id='a'+uid();
-  const t={title:o.title,projectId:o.projectId,status:'Not started',priority:'normal',type:o.type||parseName(o.title)?.type||'',cs:o.cs||'',editor:o.editor||'',assignees:[],scriptDue:o.scriptDue||'',editDue:o.editDue||'',created:today(),history:[{s:'Not started',at:nowISO(),by:myId()}],activity:[{at:nowISO(),by:myId(),text:'created this'}],planRef:o.planRef||''};
+  const t={title:o.title,projectId:o.projectId,status:o.status||'Not started',priority:'normal',type:o.type||parseName(o.title)?.type||'',cs:o.cs||'',editor:o.editor||'',assignees:[],scriptDue:o.scriptDue||'',editDue:o.editDue||'',created:today(),history:[{s:'Not started',at:nowISO(),by:myId()}],activity:[{at:nowISO(),by:myId(),text:'created this'}],planRef:o.planRef||''};
   put('tasks',id,t);return id;
 }
 /* ---------- render: shell ---------- */
@@ -497,7 +516,7 @@ function navItems(){
   const l=level(),it=[];
   if(l==='admin'){
     it.push(['lab','Today'],['dashboard','Dashboard'],['redflags','Red flags'],['uploads','Ready to upload']);
-    it.push(['lab','Work'],['brands','Brands'],['planner','Planner'],['creators','Creators']);
+    it.push(['lab','Work'],['brands','Brands'],['planner','CS planner'],['creators','Creators']);
     it.push(['lab','Planning'],['timeline','Timeline'],['capacity','Capacity plan']);
     it.push(['lab','Team & money'],['editors','Editors'],['payouts','Editor payouts'],['people','People and access']);
     it.push(['lab','Settings'],['logins','Logins'],['insights','Insights'],['integrations','Integrations'],['help','Help']);
@@ -505,7 +524,7 @@ function navItems(){
   }
   it.push(['lab','Workspace'],['home','Home'],['mytasks','My tasks'],['inbox','Inbox']);
   it.push(['lab','Work'],['brands','Brands']);
-  if(l==='cs')it.push(['planner','Planner'],['creators','Creators']);
+  if(l==='cs')it.push(['planner','CS planner'],['creators','Creators']);
   if(['editor','freelancer'].includes(l))it.push(['payouts','My payouts']);
   if(canLogins())it.push(['logins','Logins']);
   it.push(['help','Help']);
@@ -846,11 +865,55 @@ function renderDrawer(){
   $('#drawer').innerHTML=h;
 }
 /* ---------- planner ---------- */
+const BRAND_COL=['#CBFF3D','#FF9FD0','#7DE8FF','#FFC46B','#C7A8FF','#8CE3A0','#FFB199','#A8C4FF','#F5E07A','#9FE6D4','#E2B8FF'];
+function brandCol(code){const i=brands().findIndex(b=>b.code===code);return BRAND_COL[(i<0?0:i)%BRAND_COL.length]}
+function csRows(){return members().filter(m=>m.status!=='inactive'&&(m.level==='cs'||m.showInPlanner)).sort((a,b)=>a.name.localeCompare(b.name))}
+// scripts for a strategist in a date range: created concepts plus planned ones not created yet
+function scriptsBy(mid,a,b){const by={};tasks().forEach(t=>{if(t.cs===mid&&t.scriptDue&&t.scriptDue>=a&&t.scriptDue<=b){const c=P(t.projectId)?.code||'?';(by[c]=by[c]||{made:0,plan:0}).made++}});
+  for(let w=monday(a);w<=b;w=addDays(w,7)){const pl=D.plans[w+'_'+mid];(pl?.assignments||[]).forEach(x=>{if(!x.projectId)return;const tot=TYPES.reduce((s2,k)=>s2+(+x.counts?.[k]||0),0);const made=tasks().filter(t=>t.planRef===w+'_'+mid+'#'+x.id).length;const left=tot-made;if(left>0){const c=P(x.projectId)?.code||'?';(by[c]=by[c]||{made:0,plan:0}).plan+=left}})}
+  return by}
+function batchOf(code){return projects().filter(p=>p.code===code&&!p.archived).sort((x,y)=>(y.batch||0)-(x.batch||0))[0]||null}
+function scriptedBy(p,day){const ts=tasks().filter(t=>t.projectId===p.id);const tot=Object.values(p.targets||{}).reduce((a,b)=>a+(+b||0),0)||ts.length;const done=ts.filter(t=>!SCRIPT_ST.includes(t.status)||(t.scriptDue&&t.scriptDue<=day)).length+Object.entries(D.plans).filter(([k])=>k.slice(0,10)<=day).reduce((n,[k,pl])=>n+(pl.assignments||[]).filter(x=>x.projectId===p.id).reduce((m,x)=>{const tot2=TYPES.reduce((q,k2)=>q+(+x.counts?.[k2]||0),0);const made=tasks().filter(t=>t.planRef===k+'#'+x.id).length;return m+Math.max(0,tot2-made)},0),0);return {done:Math.min(done,tot||done),tot}}
 PAGES.planner=function(){
+  const v=UI.planView||'assign';
+  const tabs=`<div class="cpv">${[['assign','Assignments'],['timeline','Timeline'],['calendar','Calendar']].map(([k,l])=>`<a data-pview="${k}" class="${v===k?'on':''}">${l}</a>`).join('')}</div>`;
+  if(v==='timeline')return cpTimeline(tabs);
+  if(v==='calendar')return cpCalendar(tabs);
+  return plannerAssign(tabs);
+};
+function cpTimeline(tabs){
+  const start=UI.week,rows=csRows(),now=monday(today());
+  let h=`<div class="row"><h1>CS planner</h1><div class="sp"></div><button class="btn sm" data-wk="-7">‹ Prev</button><b>${esc(nice(start))} to ${esc(nice(addDays(start,4*7-3)))}</b><button class="btn sm" data-wk="7">Next ›</button><button class="btn sm" data-wk="0">This week</button></div>${tabs}`;
+  h+=`<div class="small muted" style="margin-top:10px">Scripts each strategist has due, week by week. Solid = concept created, dashed = planned but not created yet. Brand completion shows the current batch scripted by the end of that week.</div>`;
+  h+='<div class="tl">';
+  for(let i=0;i<4;i++){const w=addDays(start,i*7),we=addDays(w,4);
+    const who=rows.map(m=>{const by=scriptsBy(m.id,w,addDays(w,6));const ks=Object.keys(by).sort();const tot=ks.reduce((a,k)=>a+by[k].made+by[k].plan,0);
+      return `<div class="cr"><b>${av(m.id)} ${esc(m.name.split(' ')[0])}</b>${ks.map(k=>`${by[k].made?`<span class="bp" style="background:${brandCol(k)}">${by[k].made} ${esc(brandName(k))}</span>`:''}${by[k].plan?`<span class="bp plan" style="color:${brandCol(k)};filter:brightness(.6)">${by[k].plan} ${esc(brandName(k))} planned</span>`:''}`).join('')||'<span class="small muted">Nothing due</span>'}${tot?`<span class="small muted" style="margin-left:auto">${tot} scripts</span>`:''}</div>`}).join('')||'<span class="muted">No strategists</span>';
+    const act=brands().filter(b=>b.active!==false&&batchOf(b.code)).map(b=>{const p=batchOf(b.code);const r=scriptedBy(p,addDays(w,6));const pc=r.tot?Math.round(r.done/r.tot*100):0;return `<div class="cb"><span title="${esc(p.id)}">${esc(b.name)}</span><div class="t"><i style="width:${pc}%;background:${brandCol(b.code)}"></i></div><b class="small" style="text-align:right">${r.done}/${r.tot}</b></div>`}).join('');
+    h+=`<div class="wk${w===now?' now':''}"><span>${esc(nice(w))} to ${esc(nice(we))}</span><span class="small" style="font-weight:500;opacity:.75">${w===now?'This week':i===0&&w<now?'Past':''}</span></div><div class="who">${who}</div><div class="comp"><div class="small muted" style="font-weight:700">Brand completion</div>${act||'<span class="small muted">No active batches</span>'}</div>`;
+  }
+  h+='</div>';
+  return h;
+}
+function cpCalendar(tabs){
+  const mk=UI.cpMonth||today().slice(0,7);const first=mk+'-01';const start=monday(first);const t0=today();
+  const [y,mo]=mk.split('-').map(Number);const label=new Date(y,mo-1,1).toLocaleString('en-GB',{month:'long',year:'numeric'});
+  let h=`<div class="row"><h1>CS planner</h1><div class="sp"></div><button class="btn sm" data-cpm="-1">‹ Prev</button><b>${esc(label)}</b><button class="btn sm" data-cpm="1">Next ›</button><button class="btn sm" data-cpm="0">This month</button></div>${tabs}`;
+  const cs=csRows().map(m=>m.id);
+  h+=`<div class="row small" style="margin-top:12px;gap:6px;flex-wrap:wrap">${brands().filter(b=>b.active!==false).map(b=>`<span class="bp" style="background:${brandCol(b.code)}">${esc(b.name)}</span>`).join('')}</div>`;
+  h+=`<div class="cal cpcal" style="margin-top:10px">${['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].map(d=>`<div class="small muted" style="font-weight:700;padding:2px 4px">${d}</div>`).join('')}`;
+  for(let i=0;i<42;i++){const d=addDays(start,i);if(i>=35&&d.slice(0,7)!==mk)break;
+    const grp={};tasks().forEach(t=>{if(t.scriptDue===d&&t.cs&&cs.includes(t.cs)){const c=P(t.projectId)?.code||'?';const k=t.cs+'|'+c;(grp[k]=grp[k]||[]).push(t.title)}});
+    const evs=Object.entries(grp).sort().map(([k,list])=>{const [mid,c]=k.split('|');return `<div class="ce" style="background:${brandCol(c)}" title="${esc(list.join('\n'))}"><span class="ini">${esc(initials(mName(mid)))}</span>${list.length} ${esc(brandName(c))}</div>`}).join('');
+    const wd=dow(d);h+=`<div class="d${d===t0?' today':''}${wd===0||wd===6?' we':''}" style="${d.slice(0,7)!==mk?'opacity:.35':''}"><div style="font-weight:700">${+d.slice(8)}</div>${evs}</div>`}
+  h+='</div><div class="small muted" style="margin-top:8px">Each tag is a strategist (initials) with the number of scripts due that day for a brand. Hover to see the concept names.</div>';
+  return h;
+}
+function plannerAssign(tabs){
   const wk=UI.week,ed=isAdmin(),mid=myId();
   const rows=members().filter(m=>m.status!=='inactive'&&(m.level==='cs'||m.showInPlanner)).sort((a,b)=>a.name.localeCompare(b.name));
   const wdoc=D.weeks[wk]||{};
-  let h=`<div class="row"><h1>Planner</h1><div class="sp"></div><button class="btn sm" data-wk="-7">‹ Prev</button><b>Week of ${esc(niceY(wk))}</b><button class="btn sm" data-wk="7">Next ›</button><button class="btn sm" data-wk="0">This week</button>${ed?'<button class="btn sm" id="copyWeek">Copy last week</button>':''}</div>`;
+  let h=`<div class="row"><h1>CS planner</h1><div class="sp"></div><button class="btn sm" data-wk="-7">‹ Prev</button><b>Week of ${esc(niceY(wk))}</b><button class="btn sm" data-wk="7">Next ›</button><button class="btn sm" data-wk="0">This week</button>${ed?'<button class="btn sm" id="copyWeek">Copy last week</button>':''}</div>${tabs}`;
   h+=`<div class="card sec"><div class="small muted" style="font-weight:600">Shoots and creator deadlines this week</div>${ed?`<textarea id="shoots" style="min-height:44px;margin-top:6px">${esc(wdoc.shoots||'')}</textarea>`:`<div style="margin-top:6px;white-space:pre-wrap">${esc(wdoc.shoots||'Nothing noted')}</div>`}</div>`;
   if(!rows.length)h+='<div class="empty card sec">No strategists yet. Add people in People and access and set their level to Strategist, or tick "show in planner".</div>';
   const pods=[...new Set(rows.map(r=>(r.pods||[])[0]||''))].sort();
@@ -1317,6 +1380,9 @@ async function syncNotion(){
     const writes=[];const unknown=new Set(),bad=[];let curRow=null;
     cr.forEach(c=>{const id='c'+pid32(c.url);const o={name:c.Creator||'Unnamed',email:c.Email||'',stage:c.Stage||'',rate:c.Rate??null,country:c.Country||'',platform:c.Platform||'',portfolio:c.Portfolio||'',brands:jarr(c['Good fit for']).map(u=>brandById[pid32(u)]).filter(Boolean),notionUrl:c.url};const old=D.creators[id];if(!old||JSON.stringify(old)!==JSON.stringify(o))writes.push(['creators',id,o])});
     const codes=brands().map(b=>b.code).sort((a,b)=>b.length-a.length);
+    {const bm={...(D.sync.brands?.map||{})};rows.forEach(r=>{const pn=parseName(String(r.Concept||'').trim());const b0=jarr(r.Brands)[0];if(pn&&b0){let c=pn.code;if(!codes.includes(c)){const c2=codes.find(x=>c.startsWith(x));if(c2)c=c2}if(!bm[c])bm[c]=pid32(b0)}});
+     brands().forEach(b=>{if(!bm[b.code]){const hit=br.find(x=>String(x['Brand Name']||'').toLowerCase().replace(/[^a-z]/g,'').startsWith(b.name.toLowerCase().replace(/[^a-z]/g,'').slice(0,5)));if(hit)bm[b.code]=pid32(hit.url)}});
+     writes.push(['sync','brands',{map:bm,at:nowISO()}])}
     let created=0,updated=0,same=0;const newProj={};
     for(const r of rows){
       const title=String(r.Concept||'').trim();if(!title)continue;
@@ -1329,6 +1395,7 @@ async function syncNotion(){
       curRow=r;const cs=match(jarr(r.CS)[0],'cs'),ed=match(jarr(r.Editor)[0],'editor');
       const f={title,projectId:projId,type:pn.type,status:r.Status||'Not started',cs:cs.mid,editor:ed.mid,csNid:cs.nid,edNid:ed.nid,csName:cs.name,edName:ed.name,assigned:r['date:ASSIGNED:start']||'',editStarted:r['date:Edit Started Date:start']||'',editDue:r['date:Edit Due Date:start']||'',delivered:r['date:Date Delivered:start']||'',datePaid:r['date:Date Paid:start']||'',scriptLink:(r['Script Link ']||'').trim(),frameLink:(r['Frame Link ']||'').trim(),rawFootage:(r['Raw Footage']||'').trim(),creator:jarr(r['Creator Profile'])[0]?'c'+pid32(jarr(r['Creator Profile'])[0]):'',creatorPrice:r['Creator Price']??null,creatorPaid:yes(r['Creator Paid?']),invoiced:yes(r['Invoiced?']),editorPrice:r['Editor Price']??null,editorPaid:yes(r['Editor Paid']),paymentBatch:r['Payment Batch']||'',month:r.Month||'',timesDelivered:r['Times Delivered']||0,notionId:nid,notionUrl:r.url,created:isoDay(r.createdTime)||''};
       if(f.status==='Delivered'&&f.delivered)f.firstDelivered=f.delivered;
+      {const sdn=r['date:Script Due Date:start'];if(sdn)f.scriptDue=sdn}
       let old=D.tasks[id];
       if(!old){const adopt=tasks().find(t=>!t.notionId&&t.title===f.title);if(adopt){old={...D.tasks[adopt.id]};writes.push(['del','tasks',adopt.id])}}
       if(!old){writes.push(['tasks',id,{priority:'normal',assignees:[],...f,history:[{s:f.status,at:nowISO(),by:'import'}],histFromImport:true,activity:[{at:nowISO(),by:'',text:'imported from Notion'}]}]);created++;continue}
@@ -1473,13 +1540,29 @@ function createConceptsModal(pid,i){
   const fri=addDays(UI.week,4);
   const made=t=>tasks().filter(x=>x.planRef===pid+'#'+a.id&&typeOf(x)===t).length;
   const plan=TYPES.filter(k=>(+a.counts?.[k]||0)-made(k)>0).map(k=>{const n=(+a.counts[k])-made(k);const s=nextNum(p.id,k);return {k,n,nums:Array.from({length:n},(_,j)=>s+j)}});
-  modal(`<h2>Create concepts for ${esc(mName(mid))}</h2><div class="small muted">${esc(p.id)} · each concept is named WAD_${esc(p.code)}${esc(p.batch)}_TYPE# with the next free number in this batch.</div><table style="margin-top:10px">${plan.map(x=>`<tr><td><b>${x.k}</b> × ${x.n}</td><td class="mono small">${x.nums.map(n=>`WAD_${esc(p.code)}${esc(p.batch)}_${x.k}${n}`).join(', ')}</td></tr>`).join('')}</table><div class="grid g2" style="margin-top:10px"><label class="f">Script due<input type="date" id="ccS" value="${fri}"></label><label class="f">Edit due (optional)<input type="date" id="ccE"></label></div><div class="row" style="margin-top:14px"><div class="sp"></div><button class="btn" data-close>Cancel</button><button class="btn pri" id="ccGo">Create ${plan.reduce((s,x)=>s+x.n,0)} concepts</button></div>`,()=>{
-    $('#ccGo').onclick=()=>{const a2=availability(mid,$('#ccS').value);if(!a2.ok){toast(a2.msg,'err');return}let n=0;plan.forEach(x=>x.nums.forEach(num=>{newTask({title:`WAD_${p.code}${p.batch}_${x.k}${num}`,projectId:p.id,type:x.k,cs:mid,scriptDue:$('#ccS').value,editDue:$('#ccE').value,planRef:pid+'#'+a.id});n++}));if(mid!==myId())notify(mid,`${n} concepts created for you in ${p.id}`);toast(`Created ${n} concepts`);closeModal()};
+  modal(`<h2>Create concepts for ${esc(mName(mid))}</h2><div class="small muted">${esc(p.id)} · each concept is named WAD_${esc(p.code)}${esc(p.batch)}_TYPE# with the next free number in this batch.</div><table style="margin-top:10px">${plan.map(x=>`<tr><td><b>${x.k}</b> × ${x.n}</td><td class="mono small">${x.nums.map(n=>`WAD_${esc(p.code)}${esc(p.batch)}_${x.k}${n}`).join(', ')}</td></tr>`).join('')}</table><div class="grid g2" style="margin-top:10px"><label class="f">Script due<input type="date" id="ccS" value="${fri}"></label><label class="f">Edit due (optional)<input type="date" id="ccE"></label></div><div class="row" style="margin-top:14px"><div class="sp"></div><button class="btn" data-close>Cancel</button><button class="btn pri" id="ccGo">Create ${plan.reduce((s,x)=>s+x.n,0)} concepts in Notion</button></div>`,()=>{
+    $('#ccGo').onclick=async()=>{const sd=$('#ccS').value,edd=$('#ccE').value;const a2=availability(mid,sd);if(!a2.ok){toast(a2.msg,'err');return}
+      const list=[];plan.forEach(x=>x.nums.forEach(num=>list.push({title:`WAD_${p.code}${p.batch}_${x.k}${num}`,type:x.k})));
+      if(LOCAL){list.forEach(x=>newTask({title:x.title,projectId:p.id,type:x.type,cs:mid,scriptDue:sd,editDue:edd,planRef:pid+'#'+a.id,status:'Scripting'}));toast(`Created ${list.length} concepts`);closeModal();return}
+      const csN=M(mid)?.notionId||'',brandN=D.sync.brands?.map?.[p.code]||'';
+      if(!csN){toast(`${mName(mid)} has no Notion user id yet. Add it in People and access first.`,'err');return}
+      const btn=$('#ccGo');btn.disabled=true;btn.textContent='Creating in Notion…';
+      try{
+        const r=await api('/api/notion',{action:'create',items:list.map(x=>({title:x.title,cs:csN,brand:brandN,scriptDue:sd,editDue:edd}))});
+        let ok=0;const bad=[];
+        r.results.forEach((res,i)=>{const x=list[i];if(!res.ok){bad.push(x.title+': '+res.error);return}ok++;const nid=pid32(res.id.replace(/-/g,''));
+          put('tasks','n'+nid,{title:x.title,projectId:p.id,status:'Scripting',priority:'normal',type:x.type,cs:mid,csNid:csN,csName:mName(mid),editor:'',assignees:[],scriptDue:sd,editDue:edd,created:today(),assigned:today(),notionId:nid,notionUrl:res.url,planRef:pid+'#'+a.id,history:[{s:'Scripting',at:nowISO(),by:myId()}],activity:[{at:nowISO(),by:myId(),text:'created this in Notion from the CS planner'}]})});
+        if(ok&&mid!==myId())notify(mid,`${ok} concepts created for you in ${p.id}`);
+        if(bad.length)toast(`${ok} created in Notion, ${bad.length} failed: ${bad[0]}`,'err');
+        else toast(`Created ${ok} concepts in Notion${brandN?'':' (brand not linked: sync Notion once so the app learns the brand page)'}${r.scriptDueColumn?'':'. Add a "Script Due Date" column in Notion to store the script due date there.'}`);
+        closeModal();
+      }catch(e){btn.disabled=false;btn.textContent='Try again';toast('Notion: '+mcpErr(e,'Notion'),'err')}
+    };
   });
 }
 /* ---------- events ---------- */
 document.addEventListener('click',e=>{
-  const el=e.target.closest('[data-reveal],[data-copy],[data-expand],[data-guide],[data-ppsave],[data-rename],[data-flag],[data-addun],[data-go],[data-task],[data-act],[data-view],[data-ins],[data-cr],[data-close],[data-wk],[data-sw],[data-cal],[data-sort],[data-srt],[data-person],[data-paydet],[data-paymark],[data-invpaid],[data-uploaded],[data-capprove],[data-cchanges],[data-linkok],[data-linkno],[data-lvok],[data-lvno],[data-lvdel],[data-editm],[data-addasg],[data-delasg],[data-mkc],[data-subdel],[data-brdel],[data-tldel]');
+  const el=e.target.closest('[data-reveal],[data-copy],[data-expand],[data-guide],[data-ppsave],[data-rename],[data-flag],[data-addun],[data-go],[data-task],[data-act],[data-view],[data-ins],[data-cr],[data-close],[data-wk],[data-pview],[data-cpm],[data-sw],[data-cal],[data-sort],[data-srt],[data-person],[data-paydet],[data-paymark],[data-invpaid],[data-uploaded],[data-capprove],[data-cchanges],[data-linkok],[data-linkno],[data-lvok],[data-lvno],[data-lvdel],[data-editm],[data-addasg],[data-delasg],[data-mkc],[data-subdel],[data-brdel],[data-tldel]');
   if(e.target.id==='mbg'){closeModal();return}
   const id=e.target.id;
   if(id==='themeBtn'){const d=document.documentElement.classList.toggle('dark');lsSet('wads.dark',d);render();return}
@@ -1525,6 +1608,8 @@ document.addEventListener('click',e=>{
   if(ds.view){UI.view=ds.view;lsSet('wads.view',ds.view);render();return}
   if(ds.ins){UI.tab.ins=ds.ins;render();return}
   if(ds.cr){UI.tab.cr=ds.cr;render();return}
+  if(ds.pview){UI.planView=ds.pview;render();return}
+  if(ds.cpm){const [y,m]=(UI.cpMonth||today().slice(0,7)).split('-').map(Number);const d=ds.cpm==='0'?new Date():new Date(y,m-1+(+ds.cpm),1);UI.cpMonth=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0');render();return}
   if(ds.wk){UI.week=ds.wk==='0'?monday(today()):addDays(UI.week,+ds.wk);render();return}
   if(ds.sw){UI.scoreWeek=addDays(UI.scoreWeek,+ds.sw);render();return}
   if(ds.cal){const [y,m]=UI.calMonth.split('-').map(Number);const d=new Date(Date.UTC(y,m-1+ +ds.cal,1));UI.calMonth=d.toISOString().slice(0,7);render();return}
