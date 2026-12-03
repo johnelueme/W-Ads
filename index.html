@@ -189,7 +189,7 @@ const HELP={
  'Overdue concepts':'Concepts whose edit due date has passed and that are not delivered yet.',
  'Other red flags':'Problems other than overdue: needs a new editor, no editor, editing too long, heavy revisions, assigned to someone on leave, or no edit due date.',
  'Editors over capacity':'Editors holding more concepts right now than their weekly capacity.',
- 'Delivered this week':'Video concepts first delivered Monday to Sunday this week. Statics are left out.',
+ 'Delivered this week':'Video concepts whose Notion Date Delivered falls Monday to Sunday this week. Statics are left out.',
  'Due this week':'Concepts not delivered yet whose edit due date falls this week.',
  'Concepts in progress':'Every concept that is not delivered yet, at any stage.',
  'Ready to edit':'Footage or assets are ready and the concept is waiting for an editor to start.',
@@ -402,7 +402,8 @@ function visibleTasks(){
   return ts;
 }
 function firstAt(t,statuses){const h=(t.history||[]).find(x=>statuses.includes(x.s));return h?isoDay(h.at):''}
-function deliveredOn(t){return t.firstDelivered||t.delivered||''}
+// Notion is the master: a delivered concept counts on its Notion 'Date Delivered'. If it was sent back for changes, it keeps the date it was first delivered.
+function deliveredOn(t){return (isDone(t)&&t.delivered)?t.delivered:(t.firstDelivered||'')}
 function stageAgeDays(t){const h=t.history||[];const last=[...h].reverse().find(x=>x.s===t.status);if(!last)return null;return daysBetween(isoDay(last.at),today())}
 function targetDays(p,s){return (p?.targets_days||settings().stageTargets||{})[s]||({'Script in review':2,'Tracking creators':7,'Footage in Review':2,'Ready to edit':2,'Editing':3,'Video In Review':2,'Ready to upload':2,'Need to reassign edit':1})[s]||0}
 function effort(t){const w=weights()[typeOf(t)]??1;return w*(DIFF[t.difficulty||'Normal']||1)}
@@ -1340,7 +1341,8 @@ async function syncNotion(){
     let done=0;const queue=[...writes];
     const worker=async()=>{while(queue.length){const w=queue.shift();if(w[0]==='del')await del(w[1],w[2]);else await put(w[0],w[1],w[2]);done++;if(done%10===0||!queue.length)step(42+56*done/Math.max(1,writes.length),`Saving ${done}/${writes.length}…`)}};
     await Promise.all([1,2,3,4,5,6].map(worker));
-    const summary=`${rows.length} concepts read: ${created} new, ${updated} updated, ${same} unchanged. ${limited?'Creators skipped (Notion SQL limit; they refresh next time).':cr.length+' creators.'}`;
+    const wk0=monday(today()),dWk=rows.filter(r=>r.Status==='Delivered'&&(r['date:Date Delivered:start']||'')>=wk0).length;
+    const summary=`${rows.length} concepts read (${dWk} delivered this week in Notion): ${created} new, ${updated} updated, ${same} unchanged. ${limited?'Creators skipped (Notion SQL limit; they refresh next time).':cr.length+' creators.'}`;
     await put('sync','last',{at:nowISO(),by:myId(),summary,unmatched:Object.values(unmatched).sort((a,b)=>b.count-a.count),unknown:[...unknown],badNames:bad});
     SYNC={running:false,pct:100,msg:'Done. '+summary,err:''};toast(Object.keys(unmatched).length?`Synced. ${Object.keys(unmatched).length} Notion people aren't in the team yet (People and access).`:'Synced with Notion');
   }catch(e){console.error(e);SYNC={running:false,pct:0,msg:'Sync stopped.',err:mcpErr(e,'Notion')};toast(SYNC.err,'err')}
