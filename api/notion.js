@@ -28,12 +28,14 @@ async function propsFor(part) {
   const props = ds.properties || {};
   const byNorm = {};
   for (const [name, p] of Object.entries(props)) byNorm[norm(name)] = { name, id: p.id, type: p.type };
-  const rename = {}, ids = [];
+  const rename = {}, ids = [], extra = [];
   for (const want of WANT[part] || []) {
     const hit = byNorm[norm(want)];
     if (hit) { ids.push(hit.id); rename[hit.name] = want; }
+    else extra.push(encodeURIComponent(want)); // not in Notion's column list for the integration: ask for it by name
   }
-  return { qs: ids.length ? '?' + ids.map(id => 'filter_properties=' + id).join('&') : '', rename, all: Object.values(byNorm) };
+  const qs = list => list.length ? '?' + list.map(id => 'filter_properties=' + id).join('&') : '';
+  return { qs: qs(ids.concat(extra)), safeQs: qs(ids), extra, rename, all: Object.values(byNorm) };
 }
 
 async function notion(path, method, payload) {
@@ -154,8 +156,10 @@ module.exports = async (req, res) => {
     // Tasks: read every concept. The browser keeps only open ones and recent deliveries.
     // (A server-side date filter here silently dropped every Delivered concept.)
     const pf = await propsFor(part);
-    if (b.debug) return res.json({ properties: pf.all, matched: pf.rename });
-    const j = await notion('/data_sources/' + DS[part] + '/query' + pf.qs, 'POST', q);
+    if (b.debug) return res.json({ properties: pf.all, matched: pf.rename, extra: pf.extra });
+    let j;
+    try { j = await notion('/data_sources/' + DS[part] + '/query' + pf.qs, 'POST', q); }
+    catch (e) { if (!pf.extra.length || e.status !== 400) throw e; j = await notion('/data_sources/' + DS[part] + '/query' + pf.safeQs, 'POST', q); }
     const people = {};
     const rows = (j.results || []).filter(p => p.object === 'page' && !p.in_trash && !p.archived).map(p => rowOf(p, people, pf.rename));
     return res.json({ rows, people, next: j.has_more ? j.next_cursor : null });
