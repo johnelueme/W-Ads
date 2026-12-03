@@ -9,6 +9,23 @@ const DS = {
   logins: '3d730c7c-b759-8011-a2c7-000b625b10c6'
 };
 
+// Notion's API returns at most 25 properties per page, so ask only for the ones the app uses.
+const WANT = {
+  tasks: ['Concept', 'Status', 'Brands', 'CS', 'Editor', 'ASSIGNED', 'Edit Started Date', 'Edit Due Date', 'Date Delivered', 'Date Paid',
+    'Script Link ', 'Frame Link ', 'Raw Footage', 'Creator Profile', 'Creator Price', 'Creator Paid?', 'Invoiced?', 'Editor Price',
+    'Editor Paid', 'Payment Batch', 'Month', 'Times Delivered'],
+  brands: ['Brand Name', 'Status'],
+  creators: ['Creator', 'Email', 'Stage', 'Rate', 'Country', 'Platform', 'Portfolio', 'Good fit for'],
+  logins: ['App Name', 'Email', 'Passwords', 'Notes']
+};
+
+async function propsQuery(part) {
+  const ds = await notion('/data_sources/' + DS[part]);
+  const props = ds.properties || {};
+  const ids = (WANT[part] || []).map(n => props[n] && props[n].id).filter(Boolean);
+  return ids.length ? '?' + ids.map(id => 'filter_properties=' + id).join('&') : '';
+}
+
 async function notion(path, method, payload) {
   for (let i = 0; i < 5; i++) {
     const r = await fetch('https://api.notion.com/v1' + path, {
@@ -126,7 +143,7 @@ module.exports = async (req, res) => {
     if (cursor) q.start_cursor = cursor;
     // Tasks: read every concept. The browser keeps only open ones and recent deliveries.
     // (A server-side date filter here silently dropped every Delivered concept.)
-    const j = await notion('/data_sources/' + DS[part] + '/query', 'POST', q);
+    const j = await notion('/data_sources/' + DS[part] + '/query' + (await propsQuery(part)), 'POST', q);
     const people = {};
     const rows = (j.results || []).filter(p => p.object === 'page' && !p.in_trash && !p.archived).map(p => rowOf(p, people));
     return res.json({ rows, people, next: j.has_more ? j.next_cursor : null });
