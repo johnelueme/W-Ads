@@ -516,15 +516,16 @@ function navItems(){
   const l=level(),it=[];
   if(l==='admin'){
     it.push(['lab','Today'],['dashboard','Dashboard'],['redflags','Red flags'],['uploads','Ready to upload']);
-    it.push(['lab','Work'],['brands','Brands'],['planner','CS planner'],['creators','Creators']);
-    it.push(['lab','Planning'],['timeline','Timeline'],['capacity','Capacity plan']);
-    it.push(['lab','Team & money'],['editors','Editors'],['payouts','Editor payouts'],['people','People and access']);
-    it.push(['lab','Settings'],['logins','Logins'],['insights','Insights'],['integrations','Integrations'],['help','Help']);
+    it.push(['lab','Work'],['brands','Brands'],['planner','CS planner'],['creators','UGC hub']);
+    it.push(['lab','Editing'],['timeline','Edit timeline'],['capacity','Capacity plan'],['editors','Editors'],['payouts','Editor payouts']);
+    it.push(['lab','Team'],['people','People and access'],['logins','Logins']);
+    it.push(['lab','Reports'],['insights','Insights']);
+    it.push(['lab','Settings'],['integrations','Integrations'],['help','Help']);
     return it;
   }
   it.push(['lab','Workspace'],['home','Home'],['mytasks','My tasks'],['inbox','Inbox']);
   it.push(['lab','Work'],['brands','Brands']);
-  if(l==='cs')it.push(['planner','CS planner'],['creators','Creators']);
+  if(l==='cs')it.push(['planner','CS planner'],['creators','UGC hub']);
   if(['editor','freelancer'].includes(l))it.push(['payouts','My payouts']);
   if(canLogins())it.push(['logins','Logins']);
   it.push(['help','Help']);
@@ -876,9 +877,10 @@ function batchOf(code){return projects().filter(p=>p.code===code&&!p.archived).s
 function scriptedBy(p,day){const ts=tasks().filter(t=>t.projectId===p.id);const tot=Object.values(p.targets||{}).reduce((a,b)=>a+(+b||0),0)||ts.length;const done=ts.filter(t=>!SCRIPT_ST.includes(t.status)||(t.scriptDue&&t.scriptDue<=day)).length+Object.entries(D.plans).filter(([k])=>k.slice(0,10)<=day).reduce((n,[k,pl])=>n+(pl.assignments||[]).filter(x=>x.projectId===p.id).reduce((m,x)=>{const tot2=TYPES.reduce((q,k2)=>q+(+x.counts?.[k2]||0),0);const made=tasks().filter(t=>t.planRef===k+'#'+x.id).length;return m+Math.max(0,tot2-made)},0),0);return {done:Math.min(done,tot||done),tot}}
 PAGES.planner=function(){
   const v=UI.planView||'assign';
-  const tabs=`<div class="cpv">${[['assign','Assignments'],['timeline','Timeline'],['calendar','Calendar']].map(([k,l])=>`<a data-pview="${k}" class="${v===k?'on':''}">${l}</a>`).join('')}</div>`;
+  const tabs=`<div class="cpv">${[['assign','Assignments'],['batches','Batches'],['timeline','Timeline'],['calendar','Calendar']].map(([k,l])=>`<a data-pview="${k}" class="${v===k?'on':''}">${l}</a>`).join('')}</div>`;
   if(v==='timeline')return cpTimeline(tabs);
   if(v==='calendar')return cpCalendar(tabs);
+  if(v==='batches')return cpBatches(tabs);
   return plannerAssign(tabs);
 };
 function cpTimeline(tabs){
@@ -913,7 +915,7 @@ function plannerAssign(tabs){
   const wk=UI.week,ed=isAdmin(),mid=myId();
   const rows=members().filter(m=>m.status!=='inactive'&&(m.level==='cs'||m.showInPlanner)).sort((a,b)=>a.name.localeCompare(b.name));
   const wdoc=D.weeks[wk]||{};
-  let h=`<div class="row"><h1>CS planner</h1><div class="sp"></div><button class="btn sm" data-wk="-7">‹ Prev</button><b>Week of ${esc(niceY(wk))}</b><button class="btn sm" data-wk="7">Next ›</button><button class="btn sm" data-wk="0">This week</button>${ed?'<button class="btn sm" id="copyWeek">Copy last week</button>':''}</div>${tabs}`;
+  let h=`<div class="row"><h1>CS planner</h1><div class="sp"></div><button class="btn sm" data-wk="-7">‹ Prev</button><b>Week of ${esc(niceY(wk))}</b><button class="btn sm" data-wk="7">Next ›</button><button class="btn sm" data-wk="0">This week</button>${ed?'<button class="btn sm" id="copyWeek">Copy last week</button>':''}${canCreate()?`<button class="btn sm lime" id="weekAll">Create all for this week${(()=>{const n=weekJobs(UI.week).reduce((s2,j)=>s2+pendingFor(j.pid,j.a).reduce((q,x)=>q+x.n,0),0);return n?' ('+n+')':''})()}</button>`:''}</div>${tabs}`;
   h+=`<div class="card sec"><div class="small muted" style="font-weight:600">Shoots and creator deadlines this week</div>${ed?`<textarea id="shoots" style="min-height:44px;margin-top:6px">${esc(wdoc.shoots||'')}</textarea>`:`<div style="margin-top:6px;white-space:pre-wrap">${esc(wdoc.shoots||'Nothing noted')}</div>`}</div>`;
   if(!rows.length)h+='<div class="empty card sec">No strategists yet. Add people in People and access and set their level to Strategist, or tick "show in planner".</div>';
   const pods=[...new Set(rows.map(r=>(r.pods||[])[0]||''))].sort();
@@ -1056,7 +1058,7 @@ PAGES.timeline=function(){
   const del=(code,w)=>deliveredIn(t=>P(t.projectId)?.code===code,w,addDays(w,6));
   const caps=[...past,...fut].map(w=>Math.round(teamCapacity(w)*10)/10);
   const dueNow=ab.reduce((s,b)=>s+due(b.code,wk),0),capNow=caps[4],od=ab.reduce((s,b)=>s+overdue(b.code),0),nd=ab.reduce((s,b)=>s+noDue(b.code),0);
-  let h=`<h1>Timeline</h1>`+summ(`This week: <b>${dueNow} due</b> against a team capacity of <b>${capNow}</b>.${od?` <b>${od} overdue</b> from earlier weeks.`:''}${nd?` ${nd} concepts have no edit due date, so they can't be placed in a week.`:''}`,dueNow>capNow||od?'err':nd?'warn':'')+`<div class="small muted">Past 4 weeks show concepts delivered. This week and the next 3 show concepts due by edit due date that aren't delivered yet. Video concepts only.</div>`;
+  let h=`<h1>Edit timeline</h1><div class="small muted" style="margin-bottom:8px">The editing side, brand by brand: videos <b>delivered</b> in each of the past 4 weeks and edits <b>due</b> (by Edit Due Date) in each of the next 4, compared with how many edits the editing team can handle that week. Scripts are planned in the CS planner.</div>`+summ(`This week: <b>${dueNow} due</b> against a team capacity of <b>${capNow}</b>.${od?` <b>${od} overdue</b> from earlier weeks.`:''}${nd?` ${nd} concepts have no edit due date, so they can't be placed in a week.`:''}`,dueNow>capNow||od?'err':nd?'warn':'')+`<div class="small muted">Past 4 weeks show concepts delivered. This week and the next 3 show concepts due by edit due date that aren't delivered yet. Video concepts only.</div>`;
   const tot=w=>ab.reduce((s,b)=>s+(w.d?del(b.code,w.w):due(b.code,w.w)),0);
   const cols=[...past.map(w=>({w,d:1})),...fut.map(w=>({w,d:0}))];
   h+=`<div class="card sec tw heat"><table><tr><th style="text-align:left"></th>${past.map(()=>'<th>Delivered</th>').join('')}${fut.map((w,i)=>`<th style="background:var(--soft)">${i?'Due':'Due (this week)'}</th>`).join('')}<th>Overdue</th><th>No due date</th></tr><tr><th style="text-align:left">Week starting</th>${cols.map(c=>`<th>${esc(nice(c.w))}</th>`).join('')}<th></th><th></th></tr>
@@ -1132,7 +1134,7 @@ PAGES.logins=function(){
   return h;
 };
 PAGES.help=function(){
-  const pg=[['Dashboard','Admins','Everything at a glance: what needs fixing, this week\'s output, where work sits, team capacity and batch progress.'],['Red flags','Admins','Every concept with a problem, filterable by type. Thresholds are editable at the bottom.'],['Ready to upload','Admins','Concepts that passed review and need adding to the client\'s Creative Tracker.'],['Brands','Everyone','One card per brand. Click to open its current batch board; switch batches at the top of the board.'],['Planner','Admins and strategists','Plan each strategist\'s week and create concepts with the next free numbers.'],['Creators','Admins and strategists','Creator pipeline and creator payments still outstanding.'],['Timeline','Admins','Delivered for the past 4 weeks and due for the next 4, by brand, against team capacity.'],['Capacity plan','Admins','Weekly demand vs capacity, and how many editors to hire.'],['Editors','Admins','Each editor\'s capacity, current load and spare slots.'],['Editor payouts','Admins (editors see their own)','Monthly pay per editor from their pay plan, plus invoices.'],['People and access','Admins','Team list, access levels, link requests and people found in Notion who aren\'t added yet.'],['Insights','Admins','Scorecard, trends, batches and time spent in each stage.'],['Integrations','Admins','Notion sync, Slack, brand codes and tools.'],['Logins','Full-time team','Team logins, synced from Notion\'s WADs Passwords on every ↻ Sync. Edit them in Notion.']];
+  const pg=[['Dashboard','Admins','Everything at a glance: what needs fixing, this week\'s output, where work sits, team capacity and batch progress.'],['Red flags','Admins','Every concept with a problem, filterable by type. Thresholds are editable at the bottom.'],['Ready to upload','Admins','Concepts that passed review and need adding to the client\'s Creative Tracker.'],['Brands','Everyone','One card per brand. Click to open its current batch board; switch batches at the top of the board.'],['CS planner','Admins and strategists','Set up each batch (one client month), split it across strategists and weeks, and create the concepts straight into Notion. Also a timeline and a calendar of scripts.'],['UGC hub','Admins and strategists','UGC creators: the creator pipeline and creator payments still outstanding.'],['Edit timeline','Admins','Editing only: videos delivered in the past 4 weeks and edits due in the next 4, by brand, against editing capacity.'],['Capacity plan','Admins','Weekly demand vs capacity, and how many editors to hire.'],['Editors','Admins','Each editor\'s capacity, current load and spare slots.'],['Editor payouts','Admins (editors see their own)','Monthly pay per editor from their pay plan, plus invoices.'],['People and access','Admins','Team list, access levels, link requests and people found in Notion who aren\'t added yet.'],['Insights','Admins','Scorecard, trends, batches and time spent in each stage.'],['Integrations','Admins','Notion sync, Slack, brand codes and tools.'],['Logins','Full-time team','Team logins, synced from Notion\'s WADs Passwords on every ↻ Sync. Edit them in Notion.']];
   return `<h1>Help</h1><div class="small muted">What each page is for, what the stages mean, and what the colours mean.</div>
   <h2 class="sec">Pages</h2><div class="card tw" style="margin-top:10px"><table><tr><th>Page</th><th>Who sees it</th><th>What it's for</th></tr>${pg.map(r=>`<tr><td><b>${esc(r[0])}</b></td><td class="small muted">${esc(r[1])}</td><td>${esc(r[2])}</td></tr>`).join('')}</table></div>
   <h2 class="sec">Stages</h2><div class="small muted">The app uses plain names. The Notion name is shown next to each one and when you hover over a status.</div><div class="card tw" style="margin-top:10px"><table><tr><th>In the app</th><th>In Notion</th><th>Group</th></tr>${ST.map(x=>`<tr><td>${statusChip(x)}</td><td class="mono small">${esc(x)}</td><td class="small muted">${esc(STAGE[x])}</td></tr>`).join('')}</table></div>
@@ -1224,7 +1226,7 @@ function insTis(){
 /* ---------- creators ---------- */
 PAGES.creators=function(){
   const tab=UI.tab.cr||'pipeline';
-  let h=`<h1>Creators</h1><div class="small muted">From the Creator Master Database (read-only here). The app never contacts creators or sends contracts.</div><div class="tabs">${[['pipeline','Pipeline'],['payments','Outstanding payments'],['all','All creators']].map(([k,v])=>`<div class="tab${tab===k?' on':''}" data-cr="${k}">${v}</div>`).join('')}</div>`;
+  let h=`<h1>UGC hub</h1><div class="small muted">Creators from the Creator Master Database (read-only here). The app never contacts creators or sends contracts.</div><div class="tabs">${[['pipeline','Pipeline'],['payments','Outstanding payments'],['all','All creators']].map(([k,v])=>`<div class="tab${tab===k?' on':''}" data-cr="${k}">${v}</div>`).join('')}</div>`;
   if(tab==='pipeline'){
     const ts=tasks().filter(t=>CREATOR_ST.includes(t.status)).sort((a,b)=>(stageAgeDays(b)??0)-(stageAgeDays(a)??0));
     h+=`<div class="card tw"><table><tr><th>Concept</th><th>Stage</th><th>Days in stage</th><th>Creator</th><th>Raw footage</th><th>CS</th></tr>${ts.map(t=>{const age=stageAgeDays(t);const warn=t.status!=='Assign to creators'&&!t.rawFootage;return `<tr class="click" data-task="${esc(t.id)}"><td class="mono">${esc(t.title)}</td><td>${statusChip(t.status)}</td><td class="${age>targetDays(null,t.status)&&targetDays(null,t.status)?'bad':''}">${age??'–'}</td><td>${esc(D.creators[t.creator]?.name||'')||'<span class="chip off">No creator</span>'}</td><td>${safeUrl(t.rawFootage)?`<a href="${esc(safeUrl(t.rawFootage))}" target="_blank" rel="noopener">Playbook ↗</a>`:warn?'<span class="chip red">Missing link</span>':''}</td><td>${t.cs?av(t.cs):''}</td></tr>`}).join('')||'<tr><td class="muted">No concepts in the creator stages</td></tr>'}</table></div>`;
@@ -1535,34 +1537,99 @@ function addSeveralModal(pid){
     $('#asGo').onclick=()=>{const p=P(pid);let n=0;$('#asT').value.split('\n').map(s=>s.trim()).filter(Boolean).forEach(line=>{let title=line.toUpperCase().replace(/\s+/g,'_');if(!parseName(title))title=`WAD_${p.code}${p.batch}_MUP${nextNum(pid,'MUP')}`;newTask({title,projectId:pid});n++});toast(`Added ${n} concepts`);closeModal()};
   });
 }
-function createConceptsModal(pid,i){
-  const pl=D.plans[pid],a=pl.assignments[i],p=P(a.projectId),mid=pid.split('_')[1];
-  const fri=addDays(UI.week,4);
-  const made=t=>tasks().filter(x=>x.planRef===pid+'#'+a.id&&typeOf(x)===t).length;
-  const plan=TYPES.filter(k=>(+a.counts?.[k]||0)-made(k)>0).map(k=>{const n=(+a.counts[k])-made(k);const s=nextNum(p.id,k);return {k,n,nums:Array.from({length:n},(_,j)=>s+j)}});
-  modal(`<h2>Create concepts for ${esc(mName(mid))}</h2><div class="small muted">${esc(p.id)} · each concept is named WAD_${esc(p.code)}${esc(p.batch)}_TYPE# with the next free number in this batch.</div><table style="margin-top:10px">${plan.map(x=>`<tr><td><b>${x.k}</b> × ${x.n}</td><td class="mono small">${x.nums.map(n=>`WAD_${esc(p.code)}${esc(p.batch)}_${x.k}${n}`).join(', ')}</td></tr>`).join('')}</table><div class="grid g2" style="margin-top:10px"><label class="f">Script due<input type="date" id="ccS" value="${fri}"></label><label class="f">Edit due (optional)<input type="date" id="ccE"></label></div><div class="row" style="margin-top:14px"><div class="sp"></div><button class="btn" data-close>Cancel</button><button class="btn pri" id="ccGo">Create ${plan.reduce((s,x)=>s+x.n,0)} concepts in Notion</button></div>`,()=>{
-    $('#ccGo').onclick=async()=>{const sd=$('#ccS').value,edd=$('#ccE').value;const a2=availability(mid,sd);if(!a2.ok){toast(a2.msg,'err');return}
-      const list=[];plan.forEach(x=>x.nums.forEach(num=>list.push({title:`WAD_${p.code}${p.batch}_${x.k}${num}`,type:x.k})));
-      if(LOCAL){list.forEach(x=>newTask({title:x.title,projectId:p.id,type:x.type,cs:mid,scriptDue:sd,editDue:edd,planRef:pid+'#'+a.id,status:'Scripting'}));toast(`Created ${list.length} concepts`);closeModal();return}
-      const csN=M(mid)?.notionId||'',brandN=D.sync.brands?.map?.[p.code]||'';
-      if(!csN){toast(`${mName(mid)} has no Notion user id yet. Add it in People and access first.`,'err');return}
-      const btn=$('#ccGo');btn.disabled=true;btn.textContent='Creating in Notion…';
-      try{
-        const r=await api('/api/notion',{action:'create',items:list.map(x=>({title:x.title,cs:csN,brand:brandN,scriptDue:sd,editDue:edd}))});
-        let ok=0;const bad=[];
-        r.results.forEach((res,i)=>{const x=list[i];if(!res.ok){bad.push(x.title+': '+res.error);return}ok++;const nid=pid32(res.id.replace(/-/g,''));
-          put('tasks','n'+nid,{title:x.title,projectId:p.id,status:'Scripting',priority:'normal',type:x.type,cs:mid,csNid:csN,csName:mName(mid),editor:'',assignees:[],scriptDue:sd,editDue:edd,created:today(),assigned:today(),notionId:nid,notionUrl:res.url,planRef:pid+'#'+a.id,history:[{s:'Scripting',at:nowISO(),by:myId()}],activity:[{at:nowISO(),by:myId(),text:'created this in Notion from the CS planner'}]})});
-        if(ok&&mid!==myId())notify(mid,`${ok} concepts created for you in ${p.id}`);
-        if(bad.length)toast(`${ok} created in Notion, ${bad.length} failed: ${bad[0]}`,'err');
-        else toast(`Created ${ok} concepts in Notion${brandN?'':' (brand not linked: sync Notion once so the app learns the brand page)'}${r.scriptDueColumn?'':'. Add a "Script Due Date" column in Notion to store the script due date there.'}`);
-        closeModal();
-      }catch(e){btn.disabled=false;btn.textContent='Try again';toast('Notion: '+mcpErr(e,'Notion'),'err')}
-    };
-  });
+const MONTHS=Array.from({length:24},(_,i)=>'Month '+(i+1));
+const monthOf=p=>p&&p.batch?'Month '+p.batch:'';
+// concepts still to create for one planned assignment
+function pendingFor(pid,a){const p=P(a.projectId);if(!p)return [];const made=t=>tasks().filter(x=>x.planRef===pid+'#'+a.id&&typeOf(x)===t).length;const out=[];
+  TYPES.forEach(k=>{const n=(+a.counts?.[k]||0)-made(k);if(n>0)out.push({k,n})});return out}
+// creates planned concepts in Notion (or locally in preview). jobs=[{pid,a}]
+async function createPlanned(jobs,sd,edd,monthPick,onStep){
+  const used={};const next=(pidj,k)=>{const key=pidj+'|'+k;if(used[key]==null)used[key]=nextNum(pidj,k);return used[key]++};
+  const items=[];
+  for(const {pid,a} of jobs){const p=P(a.projectId),mid=pid.split('_')[1];
+    pendingFor(pid,a).forEach(x=>{for(let j=0;j<x.n;j++)items.push({title:`WAD_${p.code}${p.batch}_${x.k}${next(p.id,x.k)}`,type:x.k,p,mid,ref:pid+'#'+a.id,month:monthPick||monthOf(p)})})}
+  if(!items.length)return {ok:0,bad:[],skipped:[]};
+  if(LOCAL){items.forEach(x=>newTask({title:x.title,projectId:x.p.id,type:x.type,cs:x.mid,scriptDue:sd,editDue:edd,planRef:x.ref,status:'Scripting'}));return {ok:items.length,bad:[],skipped:[]}}
+  const noId=[...new Set(items.filter(x=>!M(x.mid)?.notionId).map(x=>mName(x.mid)))];
+  if(noId.length)throw {code:'tool_error',message:`${noId.join(', ')} ${noId.length>1?'have':'has'} no Notion user id yet. Add it in People and access first.`};
+  let ok=0;const bad=[],skipped=new Set(),per={};
+  for(let i=0;i<items.length;i+=25){const chunk=items.slice(i,i+25);if(onStep)onStep(i,items.length);
+    const r=await api('/api/notion',{action:'create',items:chunk.map(x=>({title:x.title,cs:M(x.mid).notionId,brand:D.sync.brands?.map?.[x.p.code]||'',scriptDue:sd,editDue:edd,month:x.month}))});
+    r.results.forEach((res,j)=>{const x=chunk[j];if(!res.ok){bad.push(x.title+': '+res.error);return}ok++;(res.skipped||[]).forEach(k=>skipped.add(k));per[x.mid]=(per[x.mid]||0)+1;const nid=pid32(res.id.replace(/-/g,''));
+      put('tasks','n'+nid,{title:x.title,projectId:x.p.id,status:'Scripting',month:x.month,priority:'normal',type:x.type,cs:x.mid,csNid:M(x.mid).notionId,csName:mName(x.mid),editor:'',assignees:[],scriptDue:sd,editDue:edd,created:today(),assigned:today(),notionId:nid,notionUrl:res.url,planRef:x.ref,history:[{s:'Scripting',at:nowISO(),by:myId()}],activity:[{at:nowISO(),by:myId(),text:'created this in Notion from the CS planner'}]})})}
+  Object.entries(per).forEach(([m,n])=>{if(m!==myId())notify(m,`${n} new concepts created for you`)});
+  return {ok,bad,skipped:[...skipped]};
 }
+function reportCreate(r){
+  if(r.skipped.length)toast(`Created ${r.ok} in Notion, but Notion wouldn't let the app fill in: ${r.skipped.join(', ')}. Remove the access restriction on ${r.skipped.length>1?'those columns':'that column'} in Notion.`,'err');
+  else if(r.bad.length)toast(`${r.ok} created in Notion, ${r.bad.length} failed: ${r.bad[0]}`,'err');
+  else toast(`Created ${r.ok} concepts in Notion`);
+}
+function createModalHtml(title,sub,rowsHtml,n,month){
+  return `<h2>${title}</h2><div class="small muted">${sub}</div><div class="tw"><table style="margin-top:10px">${rowsHtml}</table></div><div class="grid g3" style="margin-top:10px"><label class="f">Script due<input type="date" id="ccS" value="${addDays(UI.week,4)}"></label><label class="f">Edit due (optional)<input type="date" id="ccE"></label><label class="f">Month in Notion<select id="ccM">${month==null?'<option value="">Each batch\'s own month</option>':''}${MONTHS.map(m=>`<option${m===month?' selected':''}>${m}</option>`).join('')}</select></label></div><div class="row" style="margin-top:14px"><div class="sp"></div><button class="btn" data-close>Cancel</button><button class="btn pri" id="ccGo">Create ${n} concepts in Notion</button></div>`}
+async function runCreate(jobs){const sd=$('#ccS').value,edd=$('#ccE').value,mp=$('#ccM').value;
+  for(const {pid} of jobs){const mid=pid.split('_')[1];const a2=availability(mid,sd);if(!a2.ok){toast(a2.msg,'err');return}}
+  const btn=$('#ccGo');btn.disabled=true;btn.textContent='Creating in Notion…';
+  try{const r=await createPlanned(jobs,sd,edd,mp,(i,n)=>{btn.textContent=`Creating in Notion… ${i}/${n}`});reportCreate(r);closeModal()}
+  catch(e){btn.disabled=false;btn.textContent='Try again';toast('Notion: '+mcpErr(e,'Notion'),'err')}}
+function createConceptsModal(pid,i){
+  const a=D.plans[pid].assignments[i],p=P(a.projectId),mid=pid.split('_')[1];
+  const pend=pendingFor(pid,a);const n=pend.reduce((s2,x)=>s2+x.n,0);
+  const rowsH=pend.map(x=>{const s0=nextNum(p.id,x.k);return `<tr><td><b>${x.k}</b> × ${x.n}</td><td class="mono small">${Array.from({length:x.n},(_,j)=>`WAD_${esc(p.code)}${esc(p.batch)}_${x.k}${s0+j}`).join(', ')}</td></tr>`}).join('');
+  modal(createModalHtml(`Create concepts for ${esc(mName(mid))}`,`${esc(p.id)} · named WAD_${esc(p.code)}${esc(p.batch)}_TYPE# with the next free number. Status Scripting, CS ${esc(mName(mid))}.`,rowsH,n,monthOf(p)),()=>{$('#ccGo').onclick=()=>runCreate([{pid,a}])});
+}
+function weekJobs(wk){const jobs=[];Object.entries(D.plans).filter(([k])=>k.startsWith(wk+'_')).forEach(([pid,pl])=>(pl.assignments||[]).forEach(a=>{if(a.projectId&&P(a.projectId)&&pendingFor(pid,a).length&&!pl.off)jobs.push({pid,a})}));return jobs}
+function createWeekModal(){
+  const jobs=weekJobs(UI.week);if(!jobs.length){toast('Nothing left to create this week');return}
+  const n=jobs.reduce((s2,j)=>s2+pendingFor(j.pid,j.a).reduce((q,x)=>q+x.n,0),0);
+  const rowsH=jobs.map(j=>`<tr><td>${av(j.pid.split('_')[1])} ${esc(mName(j.pid.split('_')[1]))}</td><td class="mono">${esc(j.a.projectId)}</td><td class="small">${pendingFor(j.pid,j.a).map(x=>x.n+' '+x.k).join(', ')}</td></tr>`).join('');
+  modal(createModalHtml('Create all concepts for this week',`Week of ${esc(niceY(UI.week))} · every planned concept not created yet, for every strategist. Each goes into Notion with Status Scripting, its strategist as CS, and its batch's month.`,rowsH,n,null),()=>{$('#ccGo').onclick=()=>runCreate(jobs)});
+}
+/* ---------- batches (month = batch) ---------- */
+function batchStatsFull(p){const tg=p.targets||{};const res={};TYPES.forEach(k=>{const t=+tg[k]||0;const made=tasks().filter(x=>x.projectId===p.id&&typeOf(x)===k).length;
+    let plan=0;Object.entries(D.plans).forEach(([pid,pl])=>(pl.assignments||[]).forEach(a=>{if(a.projectId===p.id){const m2=tasks().filter(x=>x.planRef===pid+'#'+a.id&&typeOf(x)===k).length;plan+=Math.max(0,(+a.counts?.[k]||0)-m2)}}));
+    if(t||made||plan)res[k]={t,made,plan,left:Math.max(0,t-made-plan)}});
+  const sum=f=>Object.values(res).reduce((a,x)=>a+x[f],0);return {res,t:sum('t'),made:sum('made'),plan:sum('plan'),left:sum('left')}}
+function cpBatches(tabs){
+  const ed=canCreate();const bs=brands().filter(b=>b.active!==false);
+  let h=`<div class="row"><h1>CS planner</h1></div>${tabs}`;
+  if(ed){const b0=bs[0]?.code||'';const nb=c=>Math.max(0,...projects().filter(p=>p.code===c).map(p=>+p.batch||0))+1;
+    h+=`<div class="card sec"><h3>Set up a batch</h3><div class="small muted">A batch is one client month. Pick the brand, its batch number and the start date. The end date is 4 weeks later.</div>
+    <div class="grid g4" style="margin-top:10px"><label class="f">Brand<select id="bpB" onchange="bpFill()">${bs.map(b=>`<option value="${esc(b.code)}" data-next="${nb(b.code)}">${esc(b.name)}</option>`).join('')}</select></label>
+    <label class="f">Batch / month<input type="number" min="1" id="bpN" value="${nb(b0)}" oninput="bpFill(1)"></label>
+    <label class="f">Start date<input type="date" id="bpS" value="${monday(today())}" oninput="bpFill(1)"></label>
+    <label class="f">End date<input id="bpE" disabled></label></div>
+    <div class="small" id="bpName" style="margin-top:6px;font-weight:600"></div>
+    <div class="row" style="margin-top:10px;gap:8px;flex-wrap:wrap">${TYPES.map(k=>`<label class="f" style="width:84px">${k}<input type="number" min="0" data-bpt="${k}" placeholder="0"></label>`).join('')}</div>
+    <div class="row" style="margin-top:12px"><span class="small muted">Saving updates the batch if it already exists.</span><div class="sp"></div><button class="btn pri" id="bpSave">Save batch</button></div></div>`;
+    after.push(()=>bpFill());}
+  const list=projects().filter(p=>!p.archived&&(p.start||Object.values(p.targets||{}).some(v=>+v))).sort((a,b)=>(b.start||'').localeCompare(a.start||'')||a.id.localeCompare(b.id));
+  if(!list.length)h+='<div class="empty card sec">No batches set up yet. Set one up above.</div>';
+  list.forEach(p=>{const st=batchStatsFull(p);const end=p.start?addDays(p.start,27):'';const open=UI.bOpen===p.id;
+    const pct=v=>st.t?Math.min(100,v/st.t*100):0;
+    h+=`<div class="card sec"><div class="row"><span class="bp" style="background:${brandCol(p.code)}">${esc(brandName(p.code))}</span><h3>${esc(p.id)} · Month ${esc(p.batch)}</h3><span class="small muted">${p.start?esc(nice(p.start))+' to '+esc(nice(end)):'No dates yet'}</span><div class="sp"></div>${ed?`<button class="btn sm" data-bedit="${esc(p.id)}">Edit</button><button class="btn sm ${open?'':'lime'}" data-bopen="${esc(p.id)}">${open?'Close':'Plan the weeks'}</button>`:''}</div>
+      <div style="display:flex;height:12px;border-radius:6px;overflow:hidden;background:var(--soft);margin-top:10px"><i style="width:${pct(st.made)}%;background:${brandCol(p.code)}"></i><i style="width:${pct(st.plan)}%;background:repeating-linear-gradient(45deg,${brandCol(p.code)},${brandCol(p.code)} 4px,transparent 4px,transparent 8px)"></i></div>
+      <div class="row small" style="margin-top:6px;gap:14px"><span><b>${st.t}</b> target</span><span><b>${st.made}</b> created</span><span><b>${st.plan}</b> planned</span><span style="${st.left?'color:var(--pink);font-weight:700':''}"><b>${st.left}</b> still to assign</span><span class="muted">${Object.entries(st.res).map(([k,x])=>`${k} ${x.made+x.plan}/${x.t}`).join(' · ')}</span></div>`;
+    if(open)h+=batchSplit(p,st);
+    h+='</div>'});
+  return h;
+}
+function batchSplit(p,st){
+  const start=monday(p.start||today());const weeks=[0,1,2,3].map(i=>addDays(start,i*7));const rows=csRows();
+  const ks=TYPES.filter(k=>st.res[k]?.t);if(!ks.length)return '<div class="hint" style="margin-top:10px">Add concept numbers to this batch first (Edit).</div>';
+  const cur=(w,m,k)=>{const a=(D.plans[w+'_'+m.id]?.assignments||[]).find(x=>x.projectId===p.id);return a?.counts?.[k]||''};
+  let h=`<div class="small muted" style="margin-top:12px">How many of each type each strategist scripts each week. Saving creates or updates their weekly assignments for ${esc(p.id)}. Concepts already created stay as they are.</div><div class="tw"><table style="margin-top:8px"><tr><th>Week</th><th>Strategist</th>${ks.map(k=>`<th>${k} <span class="muted small">(${st.res[k].left} left)</span></th>`).join('')}</tr>`;
+  weeks.forEach((w,i)=>rows.forEach((m,j)=>{h+=`<tr${j===0&&i?' style="border-top:2px solid var(--line)"':''}><td class="small">${j===0?`<b>Week ${i+1}</b><br>${esc(nice(w))}`:''}</td><td>${av(m.id)} ${esc(m.name)}</td>${ks.map(k=>`<td><input type="number" min="0" style="width:60px" data-bsp="${esc(w+'|'+m.id+'|'+k)}" value="${esc(cur(w,m,k))}"></td>`).join('')}</tr>`}));
+  h+=`</table></div><div class="row" style="margin-top:10px"><div class="sp"></div><button class="btn pri" data-bsave="${esc(p.id)}">Save the plan</button></div>`;
+  return h;
+}
+window.bpFill=function(keepN){const b=$('#bpB'),n=$('#bpN'),s=$('#bpS');if(!b)return;if(!keepN)n.value=b.selectedOptions[0]?.dataset.next||1;const code=b.value,id=code+n.value;const ex=D.projects[id];
+  if(!keepN&&ex?.start)s.value=ex.start;$('#bpE').value=s.value?nice(addDays(s.value,27)):'';
+  document.querySelectorAll('[data-bpt]').forEach(i=>{if(!keepN||!i.dataset.touched)i.value=ex?.targets?.[i.dataset.bpt]||''});
+  $('#bpName').textContent=`${id} = Month ${n.value}${ex?' (already set up: saving updates it)':' (new)'}`;};
 /* ---------- events ---------- */
 document.addEventListener('click',e=>{
-  const el=e.target.closest('[data-reveal],[data-copy],[data-expand],[data-guide],[data-ppsave],[data-rename],[data-flag],[data-addun],[data-go],[data-task],[data-act],[data-view],[data-ins],[data-cr],[data-close],[data-wk],[data-pview],[data-cpm],[data-sw],[data-cal],[data-sort],[data-srt],[data-person],[data-paydet],[data-paymark],[data-invpaid],[data-uploaded],[data-capprove],[data-cchanges],[data-linkok],[data-linkno],[data-lvok],[data-lvno],[data-lvdel],[data-editm],[data-addasg],[data-delasg],[data-mkc],[data-subdel],[data-brdel],[data-tldel]');
+  const el=e.target.closest('[data-reveal],[data-copy],[data-expand],[data-guide],[data-ppsave],[data-rename],[data-flag],[data-addun],[data-go],[data-task],[data-act],[data-view],[data-ins],[data-cr],[data-close],[data-wk],[data-pview],[data-cpm],[data-bopen],[data-bedit],[data-bsave],[data-sw],[data-cal],[data-sort],[data-srt],[data-person],[data-paydet],[data-paymark],[data-invpaid],[data-uploaded],[data-capprove],[data-cchanges],[data-linkok],[data-linkno],[data-lvok],[data-lvno],[data-lvdel],[data-editm],[data-addasg],[data-delasg],[data-mkc],[data-subdel],[data-brdel],[data-tldel]');
   if(e.target.id==='mbg'){closeModal();return}
   const id=e.target.id;
   if(id==='themeBtn'){const d=document.documentElement.classList.toggle('dark');lsSet('wads.dark',d);render();return}
@@ -1591,6 +1658,11 @@ document.addEventListener('click',e=>{
   if(id==='brSave'){const cur=brands();const b=collectTable('br').filter(x=>x.code).map(x=>({...(cur.find(c=>c.code===x.code)||{}),...x}));b.forEach(x=>x.code=x.code.toUpperCase());saveSettings({brands:b});toast('Brands saved');return}
   if(id==='tlAdd'){const t=collectTable('tl');t.push({name:'New tool',owner:'',desc:'',url:''});saveSettings({tools:t});return}
   if(id==='tlSave'){saveSettings({tools:collectTable('tl').filter(x=>x.name)});toast('Tools saved');return}
+  if(id==='bpSave'){const code=$('#bpB').value,n=+$('#bpN').value,st=$('#bpS').value;if(!code||!n||!st){toast('Pick a brand, batch number and start date','err');return}
+    const id2=code+n,ex=D.projects[id2]||{};const tg={};document.querySelectorAll('[data-bpt]').forEach(i=>{if(+i.value)tg[i.dataset.bpt]=+i.value});
+    put('projects',id2,{color:ex.color||brandCol(code),created:ex.created||today(),name:ex.name||brandName(code)+' batch '+n,...ex,code,batch:n,month:'Month '+n,start:st,end:addDays(st,27),targets:tg,archived:false});
+    toast(`${id2} saved (Month ${n}, ${nice(st)} to ${nice(addDays(st,27))})`);UI.bOpen=id2;return}
+  if(id==='weekAll'){createWeekModal();return}
   if(id==='copyWeek'){const prev=addDays(UI.week,-7);Object.entries(D.plans).filter(([k])=>k.startsWith(prev+'_')).forEach(([k,v])=>{const nk=UI.week+'_'+k.split('_')[1];if(!D.plans[nk])put('plans',nk,{assignments:(v.assignments||[]).map(a=>({...a,id:uid()}))})});toast('Copied last week\'s plan');return}
   if(id==='delTask'){const t=T(UI.task);if(t)confirmBox(`Delete ${t.title} from the app?${t.notionId?' A re-import brings it back from Notion.':''}`,()=>{del('tasks',t.id);UI.task=null;renderDrawer()},{ok:'Delete'});return}
   if(id==='subAdd'){const t=T(UI.task),txt=$('#subText').value.trim(),who=$('#subWho').value;if(!txt)return;if(who){const a=availability(who,dueOf(t));if(!a.ok){toast(a.msg,'err');return}}put('tasks',t.id,{...D.tasks[t.id],subtasks:[...(t.subtasks||[]),{text:txt,who,done:false}]});return}
@@ -1609,6 +1681,13 @@ document.addEventListener('click',e=>{
   if(ds.ins){UI.tab.ins=ds.ins;render();return}
   if(ds.cr){UI.tab.cr=ds.cr;render();return}
   if(ds.pview){UI.planView=ds.pview;render();return}
+  if(ds.bopen){UI.bOpen=UI.bOpen===ds.bopen?'':ds.bopen;render();return}
+  if(ds.bedit){const p=P(ds.bedit);if(!p||!$('#bpB'))return;$('#bpB').value=p.code;$('#bpN').value=p.batch;if(p.start)$('#bpS').value=p.start;bpFill(1);document.querySelectorAll('[data-bpt]').forEach(i=>i.value=p.targets?.[i.dataset.bpt]||'');window.scrollTo(0,0);return}
+  if(ds.bsave){const p=P(ds.bsave);const cells={};document.querySelectorAll('[data-bsp]').forEach(i=>{const [w,m,k]=i.dataset.bsp.split('|');const v=i.value===''?0:Math.max(0,+i.value||0);(cells[w+'_'+m]=cells[w+'_'+m]||{})[k]=v});
+    let n=0;Object.entries(cells).forEach(([pid,counts])=>{const tot=Object.values(counts).reduce((a,b)=>a+b,0);const pl=D.plans[pid]||{assignments:[]};const as=[...(pl.assignments||[])];const ix=as.findIndex(x=>x.projectId===p.id);
+      if(ix>=0){const made=tasks().filter(t=>t.planRef===pid+'#'+as[ix].id).length;if(!tot&&!made)as.splice(ix,1);else as[ix]={...as[ix],counts:{...as[ix].counts,...counts}}}else if(tot)as.push({id:uid(),projectId:p.id,counts,research:false,note:''});else return;
+      put('plans',pid,{...pl,assignments:as});n++});
+    toast(n?'Plan saved. It now shows in Assignments, Timeline and Calendar.':'Nothing to save');return}
   if(ds.cpm){const [y,m]=(UI.cpMonth||today().slice(0,7)).split('-').map(Number);const d=ds.cpm==='0'?new Date():new Date(y,m-1+(+ds.cpm),1);UI.cpMonth=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0');render();return}
   if(ds.wk){UI.week=ds.wk==='0'?monday(today()):addDays(UI.week,+ds.wk);render();return}
   if(ds.sw){UI.scoreWeek=addDays(UI.scoreWeek,+ds.sw);render();return}
