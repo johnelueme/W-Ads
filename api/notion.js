@@ -124,7 +124,8 @@ module.exports = async (req, res) => {
 
     const q = { page_size: 100 };
     if (cursor) q.start_cursor = cursor;
-    if (part === 'tasks') { const f = await taskFilter(b.cutoff); if (f) q.filter = f; }
+    // Tasks: read every concept. The browser keeps only open ones and recent deliveries.
+    // (A server-side date filter here silently dropped every Delivered concept.)
     const j = await notion('/data_sources/' + DS[part] + '/query', 'POST', q);
     const people = {};
     const rows = (j.results || []).filter(p => p.object === 'page' && !p.in_trash && !p.archived).map(p => rowOf(p, people));
