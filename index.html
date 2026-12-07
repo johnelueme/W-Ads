@@ -262,7 +262,10 @@ const HELP={
  'Current batch':'The batch the brand card opens and the progress numbers use.',
  'Edit due':'The edit due date from Notion.',
  'Flags':'Why this concept is flagged. Thresholds are at the bottom of the page.',
- 'Overdue':'Not delivered and the edit due date is before this week.',
+ 'Edit overdue':'Past the script stage, not delivered, and the Edit Due Date has passed. Ready to upload never counts.',
+ 'Script overdue':'Still in scripting (Not started, Scripting, Script in review or Script Needs Revision) and the Script Due Date has passed.',
+ 'Edits overdue':'Past the script stage, not delivered, and the Edit Due Date has passed. Ready to upload never counts.',
+ 'Scripts overdue':'Still in scripting and the Script Due Date has passed (or the Edit Due Date, if there is no script date).',
  'Script overdue':'Still being scripted and the Script Due Date has passed.',
  'No script due date':'Being scripted but has no Script Due Date in Notion, so it can\'t be planned or chased.',
  'No due date':'Not delivered and has no edit due date in Notion, so it can\'t be planned into a week.',
@@ -448,6 +451,14 @@ function T(id){return D.tasks[id]?{id,...D.tasks[id]}:null}
 function projects(){return Object.entries(D.projects).map(([id,p])=>({id,...p}))}
 function P(id){return D.projects[id]?{id,...D.projects[id]}:null}
 const isDone=t=>t.status==='Delivered';
+const editLate=t=>!isDone(t)&&!SCRIPT_ST.includes(t.status)&&t.status!=='Ready to upload'&&!!t.editDue&&t.editDue<today();
+const scriptLate=t=>!isDone(t)&&SCRIPT_ST.includes(t.status)&&!!dueOf(t)&&dueOf(t)<today();
+function lateLists(ts,key,label){const e=ts.filter(editLate),sc=ts.filter(scriptLate);
+  LISTS[key]={ts:[...e,...sc],label,groups:[{label:'Edits overdue',note:'past their Edit Due Date',ts:e},{label:'Scripts overdue',note:'still in scripting, past their Script Due Date',ts:sc}]};
+  LISTS[key+':e']={ts:e,label:'Edits overdue'};LISTS[key+':s']={ts:sc,label:'Scripts overdue'};return {e,s:sc}}
+// when a script was written: first move out of Scripting (to review or further). Falls back to Script Due Date.
+function writtenOn(t){let seen=false;for(const x of (t.history||[])){if(x.s==='Scripting'){seen=true;continue}if(x.s==='Not started')continue;if(seen)return isoDay(x.at);break}
+  return !['Not started','Scripting'].includes(t.status)&&t.scriptDue?t.scriptDue:''}
 function dueOf(t){return SCRIPT_ST.includes(t.status)?(t.scriptDue||t.editDue||''):(t.editDue||t.scriptDue||'')}
 function involves(t,mid){return t.cs===mid||t.editor===mid||(t.assignees||[]).includes(mid)}
 function visibleTasks(){
@@ -688,14 +699,14 @@ PAGES.home=function(){
    <div class="card qa" data-act="invoice"><div class="tile">${ICON.invoice}</div><div><h3>Submit an invoice</h3><div class="small muted">Editors and freelancers, reviewed by ops</div></div></div>
    <div class="card qa" data-act="bday"><div class="tile">${ICON.cake}</div><div><h3>Add your birthday</h3><div class="small muted">Day and month only</div></div></div></div>`;
   const mine=visibleTasks().filter(t=>m&&involves(t,m.id)&&!isDone(t));
-  const od=mine.filter(t=>dueOf(t)&&dueOf(t)<today()).length,dt=mine.filter(t=>dueOf(t)===today()).length;
+  const myLate=lateLists(mine,'hlate','Your overdue work'),od=myLate.e.length+myLate.s.length,dt=mine.filter(t=>dueOf(t)===today()).length;
   const wk=monday(today()),we=addDays(wk,6);
   const scr=tasks().filter(t=>m&&t.cs===m.id&&t.scriptDue>=wk&&t.scriptDue<=we);
   const scrOk=scr.filter(t=>!SCRIPT_ST.includes(t.status)).length;
   const delW=tasks().filter(t=>m&&involves(t,m.id)&&deliveredOn(t)>=wk&&deliveredOn(t)<=we).length;
   const bad=tasks().filter(t=>m&&t.cs===m.id&&!isDone(t)&&nameCheck(t)).length;
   h+=`<h2 class="sec">Your week</h2><div class="grid g4 sec" style="margin-top:10px">
-   <div class="card"><div class="small muted">Overdue</div><div class="stat" style="color:${od?'var(--red)':'inherit'}">${od}</div></div>
+   <div class="card"${od?' data-tlist="hlate" style="cursor:pointer"':''}><div class="small muted">Overdue</div><div class="stat" style="color:${od?'var(--red)':'inherit'}">${od}</div><div class="small muted">${myLate.e.length} edit${myLate.e.length===1?'':'s'} · ${myLate.s.length} script${myLate.s.length===1?'':'s'}</div></div>
    <div class="card"><div class="small muted">Due today</div><div class="stat">${dt}</div></div>
    <div class="card"><div class="small muted">Scripts approved this week</div><div class="stat">${scrOk}/${scr.length}</div></div>
    <div class="card"><div class="small muted">${l==='editor'||l==='freelancer'?'Delivered this month':'Delivered this week'}</div><div class="stat">${l==='editor'||l==='freelancer'?(()=>{const r=payRows(monthKey(today())).find(r=>r.mid===m?.id);return r?`${r.count} · $${r.owed}`:'0'})():delW}</div>${bad?`<div class="small" style="color:var(--amber)">${bad} concept name${bad>1?'s':''} to fix</div>`:''}</div></div>`;
@@ -713,13 +724,13 @@ PAGES.home=function(){
 };
 function teamOverview(){
   const ts=visibleTasks(),open=ts.filter(t=>!isDone(t)),t0=today(),t7=addDays(t0,7),tm7=addDays(t0,-7);
-  const od=open.filter(t=>dueOf(t)&&dueOf(t)<t0);
+  const tLate=lateLists(open,'tlate','Overdue'),od=[...tLate.e,...tLate.s];
   const awayTasks=open.filter(t=>[t.cs,t.editor,...(t.assignees||[])].some(x=>x&&!availability(x,dueOf(t)).ok));
   let h=`<h2 class="sec">Team overview</h2>`;
   if(awayTasks.length)h+=`<div class="banner err" style="border-radius:10px;margin-top:10px">${awayTasks.length} open task${awayTasks.length>1?'s are':' is'} assigned to someone who's away or inactive: ${awayTasks.slice(0,6).map(t=>`<a href="#" data-task="${esc(t.id)}">${esc(t.title)}</a>`).join(', ')}${awayTasks.length>6?'…':''}</div>`;
   h+=`<div class="grid g4" style="margin-top:10px">
    <div class="card"><div class="small muted">Open</div><div class="stat">${open.length}</div></div>
-   <div class="card"><div class="small muted">Overdue</div><div class="stat" style="color:${od.length?'var(--red)':'inherit'}">${od.length}</div></div>
+   <div class="card"${od.length?' data-tlist="tlate" style="cursor:pointer"':''}><div class="small muted">Overdue</div><div class="stat" style="color:${od.length?'var(--red)':'inherit'}">${od.length}</div><div class="small muted">${tLate.e.length} edits · ${tLate.s.length} scripts</div></div>
    <div class="card"><div class="small muted">Due in 7 days</div><div class="stat">${open.filter(t=>dueOf(t)>=t0&&dueOf(t)<=t7).length}</div></div>
    <div class="card"><div class="small muted">Delivered in 7 days</div><div class="stat">${ts.filter(t=>deliveredOn(t)>tm7).length}</div></div>
    <div class="card" style="cursor:pointer" data-go="uploads"><div class="small muted">Ready to upload</div><div class="stat">${ts.filter(t=>t.status==='Ready to upload').length}</div></div>
@@ -1020,13 +1031,13 @@ PAGES.brands=function(){
   return h;
 };
 /* ---------- red flags ---------- */
-const FLAG_ORDER=['Needs reassigning','No editor assigned','Overdue','Script overdue','Editing too long','Heavy revisions','Assigned to someone away','No edit due date','No script due date','Due soon'];
+const FLAG_ORDER=['Edit overdue','Script overdue','Needs reassigning','No editor assigned','Editing too long','Heavy revisions','Assigned to someone away','No edit due date','No script due date','Due soon'];
 function redFlags(t){
   const th=thr(),t0=today(),f=[];if(isDone(t))return f;
   if(t.status==='Need to reassign edit')f.push('Needs reassigning');
   if(EDIT_LOAD.includes(t.status)&&!t.editor&&!t.edName)f.push('No editor assigned');
-  if(t.editDue&&t.editDue<t0&&t.status!=='Ready to upload')f.push('Overdue');
-  else if(SCRIPTING.includes(t.status)&&t.scriptDue&&t.scriptDue<t0)f.push('Script overdue');
+  if(editLate(t))f.push('Edit overdue');
+  else if(scriptLate(t))f.push('Script overdue');
   if(SCRIPTING.includes(t.status)&&!t.scriptDue)f.push('No script due date');
   if(t.status==='Editing'&&t.editStarted&&daysBetween(t.editStarted,t0)>th.tooLong)f.push('Editing too long');
   if((t.revisions||0)>=th.heavyRev)f.push('Heavy revisions');
@@ -1089,11 +1100,39 @@ PAGES.capacity=function(){
   h+=`<div class="grid g4 sec"><div class="card"><div class="small muted">Weekly demand (${ab.length} brands)</div><div class="stat">${demand}</div><div class="small muted">${withBuf} with buffer</div></div><div class="card"><div class="small muted">Team capacity this week</div><div class="stat">${cap}</div></div><div class="card"><div class="small muted">Delivered per week (avg last 4)</div><div class="stat">${avg4}</div></div><div class="card" style="${hire?'background:var(--redBg)':''}"><div class="small muted">Editors to hire</div><div class="stat" style="color:${hire?'var(--red)':'var(--green)'}">${hire}</div><div class="small muted">${short>0?`Short by ${short} a week`:'Capacity covers demand'}</div></div></div>`;
   h+=`<div class="card sec" style="font-weight:600">${short>0?`To hit ${demand} concepts a week you need about ${hire} more editor${hire>1?'s':''} at ${th.newCap} concepts each. The current team can support about ${support} brand${support===1?'':'s'}.`:`The current team can support about ${support} brands at ${th.target} a week with a ${th.buffer}% buffer.`}</div>`;
   h+=`<div class="card sec tw"><table><tr><th>Brand</th><th>Target / week</th><th>Delivered last week</th><th>Avg last 4 weeks</th><th>Gap</th></tr>${rows.map(r=>`<tr><td>${esc(r.b.name)}</td><td>${r.tg}</td><td>${r.last}</td><td>${r.avg}</td><td class="${r.gap<0?'bad':'ok'}">${r.gap>0?'+':''}${r.gap}</td></tr>`).join('')}<tr><td><b>Total</b></td><td><b>${demand}</b></td><td>${rows.reduce((s,r)=>s+r.last,0)}</td><td>${avg4}</td><td class="${avg4-demand<0?'bad':'ok'}">${Math.round((avg4-demand)*10)/10}</td></tr></table></div>`;
-  const weeks=[...Array(12)].map((_,i)=>addDays(wk,7*i));
-  const plan=weeks.map(w=>{const c=Math.round(teamCapacity(w)*10)/10;const g=Math.round((c-withBuf)*10)/10;return {w,c,g,st:g>=0?'Covered':`Short by ${-g} (${Math.ceil(-g/th.newCap)} editor${Math.ceil(-g/th.newCap)>1?'s':''})`}});
-  h+=`<h2 class="sec">12-week planner</h2><div class="small muted">Capacity drops in weeks where editors have approved leave.</div><div class="card" style="margin-top:10px">${lineChart([{name:'Demand incl. buffer',values:weeks.map(()=>withBuf)},{name:'Team capacity',values:plan.map(p=>p.c)}],weeks.map(nice),{})}</div><div class="card sec tw"><table><tr><th>Week starting</th><th>Active brands</th><th>Demand incl. buffer</th><th>Capacity</th><th>Gap</th><th>Status</th></tr>${plan.map(p=>`<tr><td>${esc(niceY(p.w))}</td><td>${ab.length}</td><td>${withBuf}</td><td>${p.c}</td><td class="${p.g<0?'bad':'ok'}">${p.g}</td><td>${esc(p.st)}</td></tr>`).join('')}</table></div>`;
+  h+=whatIf(wk,demand,th);
   return h;
 };
+/* ---------- capacity what-if (a sandbox: nothing here changes the team) ---------- */
+function wiState(wk,demand,th){const d={target:demand,by:wk,buffer:th.buffer,weeks:12,ramp:2,hires:[{n:0,cap:th.newCap||4,start:addDays(wk,14)}]};
+  const v=UI.wi||(UI.wi=lsGet('wads.whatif',null)||d);if(!v.hires||!v.hires.length)v.hires=d.hires;return v}
+function whatIf(wk,demand,th){
+  const v=wiState(wk,demand,th),N=+v.weeks||12,buf=+v.buffer||0,tgt=+v.target||0,by=v.by<wk?wk:v.by;
+  const byIdx=Math.max(0,Math.round(daysBetween(wk,by)/7));
+  const weeks=[...Array(N)].map((_,i)=>addDays(wk,7*i));
+  const hireCap=(w)=>v.hires.reduce((s2,hr)=>{const n=+hr.n||0,c=+hr.cap||0;if(!n||!hr.start||w<monday(hr.start))return s2;const k=Math.floor(daysBetween(monday(hr.start),w)/7);return s2+n*c*(k<(+v.ramp||0)?0.5:1)},0);
+  const rows=weeks.map((w,i)=>{const goal=byIdx&&i<byIdx?demand+(tgt-demand)*(i/byIdx):tgt;const need=Math.round(goal*(1+buf/100)*10)/10;const base=Math.round(teamCapacity(w)*10)/10;const add=Math.round(hireCap(w)*10)/10;const cap=Math.round((base+add)*10)/10;return {w,goal:Math.round(goal*10)/10,need,base,add,cap,gap:Math.round((cap-need)*10)/10}});
+  const per=+(v.hires[0]?.cap)||th.newCap||4;
+  const worst=rows.reduce((m,r)=>Math.min(m,r.gap),0),more=worst<0?Math.ceil(-worst/per):0;
+  const after=rows.filter(r=>r.w>=addDays(wk,7*byIdx)),worstAfter=after.reduce((m,r)=>Math.min(m,r.gap),0);
+  const planned=v.hires.reduce((s2,hr)=>s2+(+hr.n||0),0),editorsNow=editorRows().filter(r=>r.cap>0).length;
+  const totalNeed=Math.ceil(tgt*(1+buf/100)/per);
+  const firstShort=rows.find(r=>r.gap<0);
+  const verdict=worst>=0?`<b>Covered.</b> With ${planned?`your ${planned} new editor${planned>1?'s':''}`:'the current team'}, capacity meets ${tgt} a week (${Math.round(tgt*(1+buf/100)*10)/10} with buffer) in every week shown.`
+    :`<b>Short from ${esc(nice(firstShort.w))}.</b> Add about <b>${more} more editor${more>1?'s':''}</b> at ${per} a week${planned?` on top of the ${planned} you've added`:''} to close the biggest gap (${-worst} concepts a week).${worstAfter>=0&&worst<0?' The gap is only during the ramp-up; once hires are up to speed you\'re covered.':''}`;
+  const inp=(k,lab,val,attrs='')=>`<label class="f">${lab}<input data-wi="${k}" value="${esc(val)}" ${attrs} style="width:130px"></label>`;
+  let h=`<h2 class="sec">What-if planner</h2><div class="small muted">Play with the numbers to see how many editors you need. This is a sandbox: nothing here changes your team or Notion. Starting capacity comes from the Editors page, including approved leave.</div>`;
+  h+=`<div class="card" style="margin-top:10px"><div class="row" style="align-items:flex-end;flex-wrap:wrap;gap:12px">${inp('target','Target concepts a week',v.target,'type="number" min="0"')}${inp('by','Reach it by (week of)',by,'type="date"')}${inp('buffer','Buffer (%)',v.buffer,'type="number" min="0"')}${inp('ramp','New editor ramp-up (weeks at half speed)',v.ramp,'type="number" min="0" max="8"')}<label class="f">Look ahead<select data-wi="weeks">${[12,26,52].map(n=>`<option value="${n}"${+v.weeks===n?' selected':''}>${n} weeks</option>`).join('')}</select></label><div class="sp"></div><button class="btn" data-wireset="1">Reset</button></div>
+  <div class="small muted" style="margin-top:6px">Today: ${editorsNow} editors, ${rows[0].base} concepts a week capacity, ${demand} a week agreed across active brands. The target climbs in a straight line from ${demand} now to your target by the date you pick.</div>
+  <div style="margin-top:14px;font-weight:600">New editors</div>
+  <table style="margin-top:6px"><tr><th>How many</th><th>Concepts a week each</th><th>Start date</th><th>Adds</th><th></th></tr>${v.hires.map((hr,i)=>`<tr><td><input type="number" min="0" data-wih="${i}:n" value="${esc(hr.n)}" style="width:80px"></td><td><input type="number" min="0" step="0.5" data-wih="${i}:cap" value="${esc(hr.cap)}" style="width:80px"></td><td><input type="date" data-wih="${i}:start" value="${esc(hr.start)}"></td><td class="small">${(+hr.n||0)*(+hr.cap||0)} a week</td><td>${v.hires.length>1?`<button class="btn sm" data-widel="${i}">Remove</button>`:''}</td></tr>`).join('')}</table>
+  <button class="btn sm" data-wiadd="1" style="margin-top:8px">+ Add another hire</button></div>`;
+  h+=summ(verdict,worst<0?'err':'')+`<div class="grid g4 sec"><div class="card"><div class="small muted">Target a week</div><div class="stat">${tgt}</div><div class="small muted">${Math.round(tgt*(1+buf/100)*10)/10} with ${buf}% buffer</div></div><div class="card"><div class="small muted">Editors needed in total</div><div class="stat">${totalNeed}</div><div class="small muted">at ${per} a week each, for the target with buffer</div></div><div class="card"><div class="small muted">Editors in the plan</div><div class="stat">${editorsNow+planned}</div><div class="small muted">${editorsNow} now + ${planned} new</div></div><div class="card" style="${more?'background:var(--redBg)':''}"><div class="small muted">Still to add</div><div class="stat" style="color:${more?'var(--red)':'var(--green)'}">${more}</div><div class="small muted">${more?`biggest gap ${-worst} a week`:'no gap'}</div></div></div>`;
+  h+=`<div class="card sec">${lineChart([{name:'Needed (target + buffer)',values:rows.map(r=>r.need)},{name:'Capacity with new editors',values:rows.map(r=>r.cap)},{name:'Current team only',values:rows.map(r=>r.base)}],rows.map(r=>nice(r.w)),{})}</div>`;
+  h+=`<div class="card sec tw" style="max-height:420px;overflow:auto"><table><tr><th>Week starting</th><th>Target</th><th>Needed incl. buffer</th><th>Current team</th><th>New editors</th><th>Capacity</th><th>Gap</th></tr>${rows.map(r=>`<tr><td>${esc(niceY(r.w))}</td><td>${r.goal}</td><td>${r.need}</td><td>${r.base}</td><td>${r.add?'+'+r.add:''}</td><td><b>${r.cap}</b></td><td class="${r.gap<0?'bad':'ok'}">${r.gap>0?'+':''}${r.gap}${r.gap<0?` (${Math.ceil(-r.gap/per)} editor${Math.ceil(-r.gap/per)>1?'s':''})`:''}</td></tr>`).join('')}</table></div>`;
+  return h;
+}
+function wiSave(){lsSet('wads.whatif',UI.wi);render()}
 /* ---------- timeline ---------- */
 PAGES.timeline=function(){
   if(!isAdmin())return '<div class="empty">Admins only.</div>';
@@ -1114,7 +1153,7 @@ PAGES.timeline=function(){
   <tr><td style="text-align:left"><b>Total</b></td>${cols.map(c=>`<td><b>${tot(c)}</b></td>`).join('')}<td><b>${ab.reduce((s,b)=>s+overdue(b.code),0)}</b></td><td><b>${ab.reduce((s,b)=>s+noDue(b.code),0)}</b></td></tr>
   <tr><td style="text-align:left">Team capacity</td>${caps.map(c=>`<td>${c}</td>`).join('')}<td></td><td></td></tr>
   <tr><td style="text-align:left">Over capacity?</td>${cols.map((c,i)=>!c.d&&tot(c)>caps[i]?'<td class="bad">Yes</td>':'<td></td>').join('')}<td></td><td></td></tr></table></div>`;
-  h+=`<div class="card sec"><h3>Delivered and due per week</h3>${lineChart([{name:'Delivered / due',values:cols.map(tot)},{name:'Team capacity',values:caps}],cols.map(c=>nice(c.w)),{})}</div><div class="hint sec">Concepts without an edit due date sit in the last column; the Due weeks fill in as due dates are added in Notion.</div>`;
+  h+=`<div class="card sec"><h3>Delivered and due per week</h3>${(()=>{const cc=cols.slice(0,6);return lineChart([{name:'Delivered / due',values:cc.map(tot)},{name:'Team capacity',values:caps.slice(0,6)}],cc.map((c,i)=>i===4?'This wk':nice(c.w)),{})})()}</div><div class="hint sec">Concepts without an edit due date sit in the last column; the Due weeks fill in as due dates are added in Notion.</div>`;
   return h;
 };
 /* ---------- dashboard ---------- */
@@ -1125,7 +1164,7 @@ PAGES.dashboard=function(){
   const byStage={};open.forEach(t=>{const s=STAGE[t.status]||'Scripting';byStage[s]=(byStage[s]||0)+1});
   const flagged=ts.filter(t=>redFlags(t).length);
   const fcount={};flagged.forEach(t=>redFlags(t).forEach(f=>fcount[f]=(fcount[f]||0)+1));
-  const overdue=open.filter(t=>t.editDue&&t.editDue<today()&&t.status!=='Ready to upload').length;
+  const lt=lateLists(open,'dlate','Overdue'),overdue=lt.e.length+lt.s.length;
   const er=editorRows(),cap=teamCapacity(wk),load=er.reduce((s,r)=>s+r.load,0),over=er.filter(r=>r.status==='Over capacity');
   const wow=weeksOfWork(),th=thr();
   const ab=activeBrands(),weekTarget=ab.reduce((s,b)=>s+brandTarget(b),0);
@@ -1133,21 +1172,38 @@ PAGES.dashboard=function(){
   const inEdit=(byStage['Editing']||0)+(byStage['In review']||0)+(byStage['In revision']||0);
   const used=cap?Math.round(load/cap*100):0;
   const good='var(--green)',warn='var(--amber)',bad='var(--red)';
-  const tile=(lab,v,expl,opt={})=>`<div class="card" style="${opt.go?'cursor:pointer;':''}display:flex;flex-direction:column;gap:2px"${opt.go?` data-go="${opt.go}"`:''}><div class="small muted lbl" style="font-weight:600">${lab}</div><div class="stat" style="color:${opt.color||'inherit'}">${v}</div><div class="small muted">${expl}</div>${opt.go?'<div class="small" style="margin-top:auto;padding-top:6px;font-weight:600">See details →</div>':''}</div>`;
+  const tile=(lab,v,expl,opt={})=>`<div class="card" style="${opt.go||opt.list?'cursor:pointer;':''}display:flex;flex-direction:column;gap:2px"${opt.list?` data-tlist="${opt.list}"`:opt.go?` data-go="${opt.go}"`:''}><div class="small muted lbl" style="font-weight:600">${lab}</div><div class="stat" style="color:${opt.color||'inherit'}">${v}</div><div class="small muted">${expl}</div>${opt.go||opt.list?'<div class="small" style="margin-top:auto;padding-top:6px;font-weight:600">See details →</div>':''}</div>`;
   const section=(num,title,sub,body,tone)=>`<div class="sec" style="margin-top:28px"><div class="row" style="gap:10px;align-items:center"><span class="secnum" style="${tone==='red'?'background:var(--pink);color:#fff':tone==='green'?'background:var(--green);color:#fff':''}">${num}</span><h2>${title}</h2></div><div class="small muted" style="margin:2px 0 10px">${sub}</div>${body}</div>`;
   // headline sentence
   const parts=[];
   parts.push(`<b>${delWk}</b> of <b>${weekTarget}</b> target concepts delivered this week`);
-  if(overdue)parts.push(`<b style="color:${bad}">${overdue} overdue</b>`);
+  if(lt.e.length)parts.push(`<b style="color:${bad}">${lt.e.length} edit${lt.e.length===1?'':'s'} overdue</b>`);
+  if(lt.s.length)parts.push(`<b style="color:${bad}">${lt.s.length} script${lt.s.length===1?'':'s'} overdue</b>`);
   parts.push(`editors are at <b style="color:${used>100?bad:used>=85?warn:good}">${used}% capacity</b>`);
   const mood=overdue||used>100?'err':used>=85?'warn':'';
   let h=guideCard()+`<div style="margin-top:${lsGet('wads.guide.'+(myUid||'x'),false)?0:18}px"><h1>Dashboard</h1><div class="small muted">Week of ${esc(niceY(wk))} · ${esc(syncAgo())}. Press ↻ Sync Notion for the latest.</div></div>`;
   h+=`<div class="banner ${mood}" style="border-radius:12px;margin-top:14px;font-size:15px;font-weight:500;padding:12px 16px;${mood?'':'background:var(--greenBg);color:var(--green)'}">${parts.join(' · ')}.</div>`;
   // 1 problems
-  h+=section('1','Needs your attention','Problems to fix today. Click a card to see the list.',`<div class="grid g3">${tile('Overdue concepts',overdue,'Past their edit due date and not delivered yet',{color:overdue?bad:good,go:'redflags'})}${tile('Other red flags',Math.max(0,flagged.length-overdue),Object.entries(fcount).filter(([f])=>f!=='Overdue').map(([f,n])=>`${n} ${f.toLowerCase()}`).join(', ')||'Nothing else flagged',{color:flagged.length>overdue?warn:good,go:'redflags'})}${tile('Editors over capacity',over.length,over.length?over.map(r=>esc(r.name)+` (${r.load}/${r.cap})`).join(', '):'Everyone has room or is at capacity',{color:over.length?bad:good,go:'editors'})}</div>`,overdue||over.length?'red':'green');
+  const otherFlags=ts.filter(t=>redFlags(t).some(f=>f!=='Edit overdue'&&f!=='Script overdue'));
+  const ofc={};otherFlags.forEach(t=>redFlags(t).forEach(f=>{if(f!=='Edit overdue'&&f!=='Script overdue')ofc[f]=(ofc[f]||0)+1}));
+  h+=section('1','Needs your attention','Problems to fix today. Click a card to see the list.',`<div class="grid g3">${tile('Edits overdue',lt.e.length,'Past their Edit Due Date and not delivered',{color:lt.e.length?bad:good,list:'dlate:e'})}${tile('Scripts overdue',lt.s.length,'Still in scripting, past their Script Due Date',{color:lt.s.length?bad:good,list:'dlate:s'})}${tile('Other red flags',otherFlags.length,Object.entries(ofc).map(([f,n])=>`${n} ${f.toLowerCase()}`).join(', ')||'Nothing else flagged',{color:otherFlags.length?warn:good,go:'redflags'})}</div>`,overdue?'red':'green');
   // 2 this week's output
   const pctT=weekTarget?Math.round(delWk/weekTarget*100):0;
-  h+=section('2',"This week's output",`Video concepts. The weekly target is each active brand's agreed number added up (${ab.map(b=>esc(b.name)+' '+brandTarget(b)).join(', ')||'no active brands'}).`,`<div class="grid g3">${tile('Delivered this week',`${delWk}<span class="muted" style="font-size:18px"> / ${weekTarget}</span>`,`${pctT}% of the weekly target`,{color:delWk>=weekTarget?good:inherit()})}${tile('Due this week',dueWk,'Not delivered yet, edit due date falls this week',{go:'timeline'})}${(()=>{const s2={due:0,done:0,od:0};csRows().forEach(m=>{const w=scriptWeek(m.id,wk);s2.due+=w.due.length;s2.done+=w.done.length;s2.od+=w.overdue.length});return tile('Scripts this week',`${s2.done}<span class="muted" style="font-size:18px"> / ${s2.due}</span>`,`done, by Script Due Date${s2.od?` · <b style="color:var(--red)">${s2.od} overdue</b>`:''}`,{go:'thisweek'})})()}${tile(`Delivered in ${MON[+mk.slice(5)-1]}`,delMonth,`Since 1 ${MON[+mk.slice(5)-1]}`)}</div><div style="margin-top:14px">${deliveredBars()}</div><div class="card" style="margin-top:14px"><div class="small muted" style="font-weight:600">Each brand this week</div>${ab.map(b=>{const n=deliveredIn(t=>P(t.projectId)?.code===b.code,wk,we),tg=brandTarget(b);return `<div class="row small" style="margin-top:8px"><span style="width:140px">${esc(b.name)}</span><div class="bar" style="flex:1;height:10px"><i style="width:${Math.min(100,n/tg*100)}%;${n>=tg?'background:var(--green)':''}"></i></div><span style="width:60px;text-align:right"><b>${n}</b> / ${tg}</span></div>`}).join('')}</div>`);
+  const rowLab=(t,sub)=>`<div class="row" style="margin:16px 0 8px;align-items:baseline;gap:8px"><span style="font-size:12px;font-weight:700;letter-spacing:.12em;text-transform:uppercase">${t}</span><span class="small muted">${sub}</span></div>`;
+  const mon=MON[+mk.slice(5)-1];
+  const dueL=open.filter(t=>!SCRIPT_ST.includes(t.status)&&t.editDue>=wk&&t.editDue<=we);LISTS['d-edue']={ts:dueL,label:'Edits due this week'};
+  LISTS['d-delm']={ts:ts.filter(t=>isVideo(t)&&monthKey(deliveredOn(t))===mk),label:'Delivered in '+mon};
+  LISTS['d-delw']={ts:ts.filter(t=>isVideo(t)&&deliveredOn(t)>=wk&&deliveredOn(t)<=we),label:'Delivered this week'};
+  const sDue=ts.filter(t=>t.scriptDue>=wk&&t.scriptDue<=we),sWr=sDue.filter(t=>!['Not started','Scripting'].includes(t.status)),sOk=sDue.filter(t=>!SCRIPT_ST.includes(t.status));
+  LISTS['d-sdue']={ts:sDue,label:'Scripts due this week',groups:[{label:'Not written yet',note:'Not started or Scripting',ts:sDue.filter(t=>['Not started','Scripting'].includes(t.status))},{label:'Written, in review or revision',ts:sWr.filter(t=>SCRIPT_ST.includes(t.status))},{label:'Approved',note:'past the script stage',ts:sOk}]};
+  const sMon=ts.filter(t=>monthKey(writtenOn(t))===mk);LISTS['d-swm']={ts:sMon,label:'Scripts written in '+mon};
+  const sNow=open.filter(t=>SCRIPTING.includes(t.status)),sNoDate=sNow.filter(t=>!t.scriptDue);LISTS['d-snow']={ts:sNow,label:'Being scripted now',groups:[{label:'With a Script Due Date',ts:sNow.filter(t=>t.scriptDue)},{label:'No Script Due Date',ts:sNoDate}]};
+  h+=section('2',"This week's output",`Week of ${esc(nice(wk))} to ${esc(nice(we))}. Click a card to see the concepts.`,
+    rowLab('Editing',`Video concepts. Weekly target ${weekTarget}: each active brand's number added up.`)+
+    `<div class="grid g3">${tile('Delivered this week',`${delWk}<span class="muted" style="font-size:18px"> / ${weekTarget}</span>`,`${pctT}% of the weekly target`,{color:delWk>=weekTarget?good:inherit(),list:'d-delw'})}${tile('Edits due this week',dueL.length,'Not delivered yet, Edit Due Date falls this week',{list:'d-edue'})}${tile(`Delivered in ${mon}`,delMonth,`Since 1 ${mon}`,{list:'d-delm'})}</div>`+
+    rowLab('Scripts','By Script Due Date. "Written" means sent to review or further.')+
+    `<div class="grid g3">${tile('Scripts due this week',`${sWr.length}<span class="muted" style="font-size:18px"> / ${sDue.length}</span>`,sDue.length?`written · ${sOk.length} approved`:'No Script Due Dates fall this week',{list:'d-sdue'})}${tile(`Scripts written in ${mon}`,sMon.length,`Moved out of Scripting since 1 ${mon}`,{list:'d-swm'})}${tile('Being scripted now',sNow.length,sNoDate.length?`<b style="color:var(--amber)">${sNoDate.length} with no Script Due Date</b>`:'All have a Script Due Date',{list:'d-snow'})}</div>`+
+    `<div class="card" style="margin-top:14px"><div class="small muted" style="font-weight:600">Each brand this week</div>${ab.map(b=>{const n=deliveredIn(t=>P(t.projectId)?.code===b.code,wk,we),tg=brandTarget(b);return `<div class="row small" style="margin-top:8px"><span style="width:140px">${esc(b.name)}</span><div class="bar" style="flex:1;height:10px"><i style="width:${Math.min(100,n/tg*100)}%;${n>=tg?'background:var(--green)':''}"></i></div><span style="width:60px;text-align:right"><b>${n}</b> / ${tg}</span></div>`}).join('')}</div><div style="margin-top:14px">${deliveredBars()}</div>`);
   // 3 pipeline
   const mxS=Math.max(1,...STAGES.map(s=>byStage[s]||0));
   h+=section('3','Where the work is','Every concept that isn\'t delivered yet, by stage. Work flows from top to bottom.',`<div class="grid g2"><div class="grid" style="grid-template-columns:1fr 1fr;gap:14px;align-content:start">${tile('Concepts in progress',open.length,'Everything not delivered yet')}${tile('Ready to edit',byStage['Ready to edit']||0,'Waiting for an editor to start')}${tile('In editing or review',inEdit,'Being edited, reviewed or revised')}${tile('Ready to upload',byStage['Ready to upload']||0,'Approved, waiting to go to the client tracker',{go:'uploads'})}</div><div class="card">${STAGES.map(s=>`<div class="row small" style="margin-top:9px"><span style="width:130px">${esc(s)}</span><div style="flex:1;background:var(--soft);border-radius:4px;height:20px"><i style="display:block;height:100%;width:${(byStage[s]||0)/mxS*100}%;background:${STAGE_COL[s]};border-radius:4px"></i></div><b style="width:32px;text-align:right">${byStage[s]||0}</b></div>`).join('')}</div></div>`);
@@ -1672,8 +1728,11 @@ function scriptTarget(m){return m.scriptCap!=null&&m.scriptCap!==''?+m.scriptCap
 /* ---------- shared: list of concepts in a pop-up ---------- */
 const LISTS={};
 function listBtn(key,ts,label,n,cls){LISTS[key]={ts,label};const c=n??ts.length;return c?`<button class="nlink ${cls||''}" data-tlist="${esc(key)}">${c}</button>`:'<span class="muted">0</span>'}
-function listModal(key){const L=LISTS[key];if(!L)return;const ts=L.ts.slice().sort((a,b)=>(dueOf(a)||'9').localeCompare(dueOf(b)||'9'));
-  modal(`<h2>${esc(L.label)}</h2><div class="small muted">${ts.length} concept${ts.length===1?'':'s'}. Click one to open it.</div><div class="tw" style="max-height:60vh;overflow:auto;margin-top:10px"><table><tr><th>Concept</th><th>Brand</th><th>Status</th><th>Due</th><th>People</th></tr>${ts.map(t=>{const d=dueOf(t);const late=d&&d<today()&&!isDone(t)&&t.status!=='Ready to upload';return `<tr class="click" data-task="${esc(t.id)}"><td class="mono">${esc(t.title)}</td><td class="small">${esc(brandName(P(t.projectId)?.code||''))}</td><td><span class="chip" style="border-left:3px solid ${STAGE_COL[STAGE[t.status]]||'var(--line)'}">${esc(fr(t.status))}</span></td><td class="small ${late?'bad':''}">${d?esc(nice(d))+(late?' (late)':''):'<span class="muted">None</span>'}</td><td>${[t.cs,t.editor].filter(Boolean).map(x=>av(x)).join(' ')}</td></tr>`}).join('')||'<tr><td colspan="5" class="muted">Nothing here.</td></tr>'}</table></div><div class="row" style="margin-top:12px"><div class="sp"></div><button class="btn" data-close>Close</button></div>`)}
+function listModal(key){const L=LISTS[key];if(!L)return;const srt=x=>x.slice().sort((a,b)=>(dueOf(a)||'9').localeCompare(dueOf(b)||'9'));
+  const row=t=>{const d=dueOf(t);const late=d&&d<today()&&!isDone(t)&&t.status!=='Ready to upload';return `<tr class="click" data-task="${esc(t.id)}"><td class="mono">${esc(t.title)}</td><td class="small">${esc(brandName(P(t.projectId)?.code||''))}</td><td><span class="chip" style="border-left:3px solid ${STAGE_COL[STAGE[t.status]]||'var(--line)'}">${esc(fr(t.status))}</span></td><td class="small ${late?'bad':''}">${d?esc(nice(d))+(late?' (late)':''):'<span class="muted">None</span>'}</td><td>${[t.cs,t.editor].filter(Boolean).map(x=>av(x)).join(' ')}</td></tr>`};
+  const n=L.ts.length;
+  const body=L.groups?L.groups.filter(g=>g.ts.length).map(g=>`<tr><td colspan="5" style="background:var(--soft);font-weight:700;padding-top:12px">${esc(g.label)} · ${g.ts.length}${g.note?` <span class="small muted" style="font-weight:400">${esc(g.note)}</span>`:''}</td></tr>${srt(g.ts).map(row).join('')}`).join(''):srt(L.ts).map(row).join('');
+  modal(`<h2>${esc(L.label)}</h2><div class="small muted">${n} concept${n===1?'':'s'}${L.groups?' · '+L.groups.map(g=>g.ts.length+' '+g.label.toLowerCase()).join(', '):''}. Click one to open it.</div><div class="tw" style="max-height:60vh;overflow:auto;margin-top:10px"><table><tr><th>Concept</th><th>Brand</th><th>Status</th><th>Due</th><th>People</th></tr>${body||'<tr><td colspan="5" class="muted">Nothing here.</td></tr>'}</table></div><div class="row" style="margin-top:12px"><div class="sp"></div><button class="btn" data-close>Close</button></div>`)}
 const hasEditTimes=()=>tasks().some(t=>t.lastEdited);
 const movedSince=(t,day)=>(t.lastEdited&&isoDay(t.lastEdited)>=day)||(t.history||[]).some(h=>h.by!=='import'&&isoDay(h.at)>=day)||(t.activity||[]).some(a=>a.by&&isoDay(a.at)>=day);
 
@@ -1748,11 +1807,11 @@ PAGES.pipeline=function(){
   reg('pall',open,'All brands');
   body+=`<tr class="hmtot"><td class="hmb">All brands</td>${STAGES.map(st=>cell(open,st,'pall|'+st,'All brands')).join('')}${tot(open,'pall')}</tr>`;
   const groups=STAGES.map(st=>({st,n:open.filter(t=>STAGE[t.status]===st).length,l:open.filter(t=>STAGE[t.status]===st&&isLate(t)).length})).filter(x=>x.n);
-  const q=editQueue().length,late=open.filter(isLate);LISTS['plate']={ts:late,label:'Past due'};
+  const q=editQueue().length,lt=lateLists(open,'plate','Past due'),late=[...lt.e,...lt.s];
   const delW=deliveredIn(()=>true,wk,addDays(wk,6));
   let h=`<h1>Pipeline</h1><div class="small muted">Where every open concept sits, brand by brand. Click any number to see the concepts, or a brand to split it into batches.</div>
   <div class="grid g4 sec"><div class="card"><div class="small muted">Open concepts</div><div class="stat">${open.length}</div><div class="small muted">across ${rowsB.length} brand${rowsB.length===1?'':'s'}</div></div>
-  <div class="card"><div class="small muted">Past due</div><div class="stat" style="color:${late.length?'var(--red)':'inherit'}">${late.length?`<button class="nlink" data-tlist="plate" style="font-size:inherit;color:inherit">${late.length}</button>`:0}</div><div class="small muted">past the due date for their stage</div></div>
+  <div class="card"><div class="small muted">Past due</div><div class="stat" style="color:${late.length?'var(--red)':'inherit'}">${late.length?`<button class="nlink" data-tlist="plate" style="font-size:inherit;color:inherit">${late.length}</button>`:0}</div><div class="small muted">${listBtn('plate:e',lt.e,'Edits overdue')} edits · ${listBtn('plate:s',lt.s,'Scripts overdue')} scripts</div></div>
   <div class="card"><div class="small muted">Waiting for an editor</div><div class="stat">${q}</div><div class="small"><a href="#" data-go="assignq">Open the Assign queue</a></div></div>
   <div class="card"><div class="small muted">Delivered this week</div><div class="stat">${delW}</div><div class="small muted">videos, by Notion's Date Delivered</div></div></div>
   <div class="card sec"><div class="pipe">${groups.map(g=>`<i style="background:${STAGE_COL[g.st]};flex:${g.n}" title="${esc(g.st)}: ${g.n}"></i>`).join('')}</div><div class="row small" style="gap:14px;margin-top:10px;flex-wrap:wrap">${groups.map(g=>`<span><span class="dot" style="background:${STAGE_COL[g.st]}"></span> ${esc(g.st)} <b>${g.n}</b>${g.l?` <span class="bad">${g.l} late</span>`:''}</span>`).join('')}</div></div>
@@ -1855,7 +1914,7 @@ window.bpFill=function(keepN){const b=$('#bpB'),n=$('#bpN'),s=$('#bpS');if(!b)re
   $('#bpName').textContent=`${id} = Month ${n.value}${ex?' (already set up: saving updates it)':' (new)'}`;};
 /* ---------- events ---------- */
 document.addEventListener('click',e=>{
-  const el=e.target.closest('[data-reveal],[data-copy],[data-expand],[data-guide],[data-ppsave],[data-rename],[data-flag],[data-addun],[data-go],[data-task],[data-act],[data-view],[data-ins],[data-cr],[data-close],[data-wk],[data-pview],[data-cpm],[data-tlist],[data-aq],[data-aqother],[data-pipe],[data-twoff],[data-bopen],[data-bedit],[data-bsave],[data-sw],[data-cal],[data-sort],[data-srt],[data-person],[data-paydet],[data-paymark],[data-invpaid],[data-uploaded],[data-capprove],[data-cchanges],[data-linkok],[data-linkno],[data-lvok],[data-lvno],[data-lvdel],[data-editm],[data-addasg],[data-delasg],[data-mkc],[data-subdel],[data-brdel],[data-tldel]');
+  const el=e.target.closest('[data-reveal],[data-copy],[data-expand],[data-guide],[data-ppsave],[data-rename],[data-flag],[data-addun],[data-go],[data-task],[data-act],[data-view],[data-ins],[data-cr],[data-close],[data-wk],[data-pview],[data-cpm],[data-tlist],[data-aq],[data-aqother],[data-pipe],[data-twoff],[data-bopen],[data-bedit],[data-bsave],[data-sw],[data-cal],[data-sort],[data-srt],[data-person],[data-paydet],[data-paymark],[data-invpaid],[data-uploaded],[data-capprove],[data-cchanges],[data-linkok],[data-linkno],[data-lvok],[data-lvno],[data-lvdel],[data-editm],[data-addasg],[data-delasg],[data-mkc],[data-subdel],[data-brdel],[data-tldel],[data-wiadd],[data-widel],[data-wireset]');
   if(e.target.id==='mbg'){closeModal();return}
   const id=e.target.id;
   if(id==='themeBtn'){const d=document.documentElement.classList.toggle('dark');lsSet('wads.dark',d);render();return}
@@ -1907,6 +1966,9 @@ document.addEventListener('click',e=>{
   if(ds.ins){UI.tab.ins=ds.ins;render();return}
   if(ds.cr){UI.tab.cr=ds.cr;render();return}
   if(ds.tlist){listModal(ds.tlist);return}
+  if(ds.wiadd){const v=UI.wi;v.hires.push({n:1,cap:v.hires[0]?.cap||thr().newCap||4,start:addDays(v.hires[v.hires.length-1]?.start||monday(today()),28)});wiSave();return}
+  if(ds.widel){UI.wi.hires.splice(+ds.widel,1);wiSave();return}
+  if(ds.wireset){UI.wi=null;lsSet('wads.whatif',null);render();return}
   if(ds.aq){const [tid,mid]=ds.aq.split('|');const t=T(tid);if(!t)return;el.disabled=true;el.textContent='Saving…';assignEditor(t,mid).then(ok=>{if(!ok)render()});return}
   if(ds.aqother){const t=T(ds.aqother);if(t)assignOtherModal(t);return}
   if(ds.pipe){UI.pipeOpen=UI.pipeOpen||{};UI.pipeOpen[ds.pipe]=!UI.pipeOpen[ds.pipe];render();return}
@@ -1961,6 +2023,8 @@ document.addEventListener('change',e=>{
   if(ds.btg){saveSettings({brands:brands().map(b=>b.code===ds.btg?{...b,target:el.value===''?null:+el.value}:b)});toast(`${brandName(ds.btg)}: ${el.value||thr().target} concepts a week`);return}
   if(ds.curb){saveSettings({brands:brands().map(b=>b.code===ds.curb?{...b,current:el.value}:b)});return}
   if(ds.psize){patch('projects',ds.psize,{size:+el.value||null});return}
+  if(ds.wi){UI.wi[ds.wi]=el.type==='number'||ds.wi==='weeks'?(el.value===''?0:+el.value):el.value;wiSave();return}
+  if(ds.wih){const [i,k]=ds.wih.split(':');UI.wi.hires[+i][k]=el.type==='number'?(el.value===''?0:+el.value):el.value;wiSave();return}
   if(ds.ecap){patch('members',ds.ecap,{capacity:el.value===''?null:+el.value});return}
   if(ds.enote){patch('members',ds.enote,{note:el.value.trim()});return}
   if(ds.thr){saveSettings({thresholds:{...(settings().thresholds||{}),[ds.thr]:+el.value}});return}
