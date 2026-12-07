@@ -183,6 +183,25 @@ module.exports = async (req, res) => {
       }
       return res.json({ results: out, scriptDueColumn: !!sd });
     }
+    if (b.action === 'dates') {
+      // Script Due Date / Edit Due Date edited in the app: write them to Notion so Notion stays the master copy.
+      if (!who.fulltime) return res.status(403).json({ code: 'forbidden', error: 'Only full-time team members can change dates.' });
+      if (!/^[0-9a-f]{32}$/i.test(String(b.page || '').replace(/-/g, ''))) return res.status(400).json({ error: 'Missing concept' });
+      const ds = await notion('/data_sources/' + DS.tasks);
+      const byNorm = {}; for (const [n, p] of Object.entries(ds.properties || {})) byNorm[norm(n)] = { name: n, type: p.type };
+      const pr = {}, missing = [];
+      for (const [key, col] of [['scriptDue', 'Script Due Date'], ['editDue', 'Edit Due Date']]) {
+        if (!(key in b)) continue;
+        const v = String(b[key] || '');
+        if (v && !/^\d{4}-\d{2}-\d{2}$/.test(v)) return res.status(400).json({ error: 'Bad date' });
+        const hit = byNorm[norm(col)];
+        if (!hit) { missing.push(col); continue; }
+        pr[hit.name] = { date: v ? { start: v } : null };
+      }
+      if (!Object.keys(pr).length) return res.status(400).json({ code: 'tool_error', error: missing.length ? 'Notion has no "' + missing.join('", "') + '" column.' : 'Nothing to save' });
+      const pg = await notion('/pages/' + String(b.page).replace(/-/g, ''), 'PATCH', { properties: pr });
+      return res.json({ ok: true, lastEdited: pg.last_edited_time, missing });
+    }
     if (b.action === 'assign') {
       // Assign queue: set the Editor on one concept, and optionally its edit due date and status.
       if (!who.fulltime) return res.status(403).json({ code: 'forbidden', error: 'Only full-time team members can assign work.' });
