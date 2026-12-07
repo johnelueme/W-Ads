@@ -147,7 +147,7 @@ table.heat th,table.heat td{border:0!important;padding:0}
 .heat td.hmt{text-align:right;padding-left:10px;white-space:nowrap}
 .heat tr.hmtot td{padding-top:8px}
 .ubars{display:flex;gap:10px;align-items:flex-end;height:170px;padding-top:6px}
-.ub{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;gap:4px}
+.ub{flex:1;border:0;background:none;font:inherit;color:inherit;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;gap:4px}
 .ub i{display:block;width:100%;max-width:38px;background:var(--lime);border-radius:5px 5px 2px 2px;min-height:2px}
 .ub.on i{background:var(--green)}.ub b{font-size:12px}.ub span{font-size:11px;color:var(--muted);white-space:nowrap}
 .cpv{display:flex;gap:4px;background:var(--soft);padding:4px;border-radius:12px;width:max-content;margin-top:14px}
@@ -263,6 +263,8 @@ const HELP={
  'Edit due':'The edit due date from Notion.',
  'Flags':'Why this concept is flagged. Thresholds are at the bottom of the page.',
  'Overdue':'Not delivered and the edit due date is before this week.',
+ 'Script overdue':'Still being scripted and the Script Due Date has passed.',
+ 'No script due date':'Being scripted but has no Script Due Date in Notion, so it can\'t be planned or chased.',
  'No due date':'Not delivered and has no edit due date in Notion, so it can\'t be planned into a week.',
  'Target / week':'Agreed concepts per week for this brand.',
  'Avg last 4 weeks':'Average video concepts delivered per week over the last 4 full weeks.',
@@ -347,7 +349,7 @@ function brandName(code){return brands().find(b=>b.code===code)?.name||code}
 function tools(){return settings().tools||[{name:'Notion (PowerHouse)',owner:'Ops',desc:'Tasks, brands, creators',url:'https://app.notion.com/p/29130c7cb759809d9ff6dbd631292234'},{name:'Frame.io',owner:'Editors',desc:'Review and share edits',url:'https://next.frame.io/'},{name:'Playbook',owner:'Ops',desc:'Raw footage library',url:''},{name:'All Trackers sheet',owner:'Ops',desc:'Client Creative Trackers',url:''},{name:'Slack',owner:'Team',desc:'Team chat',url:'https://app.slack.com/'}]}
 function weights(){return {...DEF_WEIGHT,...(settings().weights||{})}}
 function holidays(){return settings().holidays||UAE_HOL}
-function thr(){return {dueSoon:3,tooLong:5,heavyRev:2,pipeWeeks:4,target:5,newCap:3,buffer:10,...(settings().thresholds||{})}}
+function thr(){return {dueSoon:3,tooLong:5,heavyRev:2,pipeWeeks:4,target:5,newCap:3,scriptWeek:12,buffer:10,...(settings().thresholds||{})}}
 const isVideo=t=>typeOf(t)!=='STAT';
 /* ---------- persistence ---------- */
 function saveLocal(){lsSet('wads.local',D)}
@@ -582,7 +584,7 @@ function renderSide(){
   const tl=tools().filter(t=>safeUrl(t.url));
   if(tl.length){h+=`<div class="lab">Open a tool</div>`;tl.forEach(t=>{h+=`<a class="nav" href="${esc(safeUrl(t.url))}" target="_blank" rel="noopener">${navIcon('tool')}${esc(t.name)}<span class="ext">↗</span></a>`})}
   h+=`<div class="foot">`;
-  if(isRealAdmin()){h+=`<label class="small" style="color:var(--sideMuted)">Preview as</label><select id="previewAs"><option value="">Myself (admin)</option>${members().sort((a,b)=>a.name.localeCompare(b.name)).map(m=>`<option value="${esc(m.id)}"${UI.previewAs===m.id?' selected':''}>${esc(m.name)} (${esc(LEVELS[m.level]||m.level)})</option>`).join('')}</select>`}
+  if(isRealAdmin()){h+=`<label class="small" style="color:var(--sideMuted)">Preview as</label><select id="previewAs"><option value="">Myself (admin)</option>${members().filter(m=>m.status!=='inactive').sort((a,b)=>a.name.localeCompare(b.name)).map(m=>`<option value="${esc(m.id)}"${UI.previewAs===m.id?' selected':''}>${esc(m.name)} (${esc(LEVELS[m.level]||m.level)})</option>`).join('')}</select>`}
   {const dk=document.documentElement.classList.contains('dark');h+=`<a class="nav" id="themeBtn"><svg class="ni" viewBox="0 0 24 24" aria-hidden="true" style="pointer-events:none">${dk?'<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>':'<path d="M20 14.5A8 8 0 019.5 4a8 8 0 1010.5 10.5z"/>'}</svg>${dk?'Light mode':'Dark mode'}</a></div>`;}
   $('#side').innerHTML=h;
 }
@@ -669,7 +671,7 @@ function loadFor(mid,wk){
 }
 /* ---------- pages ---------- */
 function guideCard(){if(lsGet('wads.guide.'+(myUid||'x'),false))return '';const adm=isAdmin();return `<div class="guide"><div class="row"><h3>👋 How WADs Workspace works</h3><div class="sp"></div><button class="btn sm" data-guide="1">Got it, hide this</button></div><ol class="small">
-<li><b>It reads from Notion.</b> Press <b>↻ Sync Notion</b> (top right) to pull the latest concepts. Nothing you do here changes Notion.</li>
+<li><b>Notion is the master copy.</b> The app syncs by itself at 08:00 and 12:00, or press <b>↻ Sync Notion</b> (top right) any time. It only writes to Notion in three places: <b>Create concepts</b> in the CS planner, <b>Assign queue</b>, and changing a <b>script or edit due date</b> on a concept.</li>
 <li><b>${adm?'Start on the Dashboard.':'Start on My tasks.'}</b> ${adm?'Section 1 lists what needs fixing today; each card links to the full list.':'It shows your concepts, grouped by when they are due.'}</li>
 <li><b>Colours mean the same everywhere:</b> <span style="color:var(--green)">green = on track</span>, <span style="color:var(--amber)">amber = keep an eye on it</span>, <span style="color:var(--red)">red/pink = needs action</span>.</li>
 <li><b>Hover or tap any <span class="help" style="cursor:default">?</span></b> to see what a number means. The <a href="#" data-go="help">Help</a> page explains every page and stage.</li></ol></div>`}
@@ -953,7 +955,6 @@ function plannerAssign(tabs){
   const rows=members().filter(m=>m.status!=='inactive'&&(m.level==='cs'||m.showInPlanner)).sort((a,b)=>a.name.localeCompare(b.name));
   const wdoc=D.weeks[wk]||{};
   let h=`<div class="row"><h1>CS planner</h1><div class="sp"></div><button class="btn sm" data-wk="-7">‹ Prev</button><b>Week of ${esc(niceY(wk))}</b><button class="btn sm" data-wk="7">Next ›</button><button class="btn sm" data-wk="0">This week</button>${ed?'<button class="btn sm" id="copyWeek">Copy last week</button>':''}${canCreate()?`<button class="btn sm lime" id="weekAll">Create all for this week${(()=>{const n=weekJobs(UI.week).reduce((s2,j)=>s2+pendingFor(j.pid,j.a).reduce((q,x)=>q+x.n,0),0);return n?' ('+n+')':''})()}</button>`:''}</div>${tabs}`;
-  h+=`<div class="card sec"><div class="small muted" style="font-weight:600">Shoots and creator deadlines this week</div>${ed?`<textarea id="shoots" style="min-height:44px;margin-top:6px">${esc(wdoc.shoots||'')}</textarea>`:`<div style="margin-top:6px;white-space:pre-wrap">${esc(wdoc.shoots||'Nothing noted')}</div>`}</div>`;
   if(!rows.length)h+='<div class="empty card sec">No strategists yet. Add people in People and access and set their level to Strategist, or tick "show in planner".</div>';
   const pods=[...new Set(rows.map(r=>(r.pods||[])[0]||''))].sort();
   pods.forEach(pod=>{
@@ -961,11 +962,18 @@ function plannerAssign(tabs){
     rows.filter(r=>((r.pods||[])[0]||'')===pod).forEach(m=>{
       const pid=wk+'_'+m.id,pl=D.plans[pid]||{assignments:[]};
       const off=[0,1,2,3,4].map(i=>addDays(wk,i)).filter(d=>awayOn(m.id,d,d));
-      const load=loadFor(m.id,wk),cap=capFor(m,wk);
+      const sw=scriptWeek(m.id,wk);
+      const planned=(pl.assignments||[]).reduce((n,a)=>n+pendingFor(pid,a).reduce((q,x)=>q+x.n,0),0);
+      const tgt=Math.round(scriptTarget(m)*(5-off.length-(pl.off?5:0)>0?5-off.length:0)/5);
+      const load=sw.due.length+planned,cap=tgt;
       const canMake=ed||m.id===mid;
-      h+=`<div class="card sec"><div class="row">${av(m.id)}<b>${esc(m.name)}</b><span class="chip mono">${esc(m.code||'')}</span>${off.length?`<span class="chip off">Off ${off.length===5?'all week':off.map(d=>DAY[dow(d)]).join(', ')}</span>`:''}${pl.off?'<span class="chip off">Off this week</span>':''}<div class="sp"></div><span class="small muted">Load ${Math.round(load*10)/10} / ${Math.round(cap*10)/10}</span><div class="bar" style="width:80px"><i style="width:${Math.min(100,cap?load/cap*100:0)}%;${load>cap?'background:var(--red)':''}"></i></div>${ed?`<label class="small row"><input type="checkbox" data-planoff="${esc(pid)}" ${pl.off?'checked':''}> Off this week</label><button class="btn sm" data-addasg="${esc(pid)}">Add assignment</button>`:''}</div>`;
+      const byB={};sw.due.forEach(t=>(byB[t.projectId||'?']=byB[t.projectId||'?']||[]).push(t));
+      const bchips=Object.keys(byB).sort().map(id=>{const its=byB[id],dn=its.filter(t=>!stillScripting(t)).length;LISTS['pw'+pid+id]={ts:its,label:`${m.name} · ${id} scripts due week of ${nice(wk)}`};return `<button class="chip pick" data-tlist="pw${esc(pid+id)}" style="border-left:4px solid ${brandCol(P(id)?.code||'')}">${esc(id)} <span class="muted">${its.length} due · ${dn} done</span></button>`}).join('');
+      LISTS['po'+pid]={ts:sw.overdue,label:m.name+' · overdue scripts'};LISTS['pn'+pid]={ts:sw.nodate,label:m.name+' · scripting with no Script Due Date'};
+      h+=`<div class="card sec"><div class="row">${av(m.id)}<b>${esc(m.name)}</b><span class="chip mono">${esc(m.code||'')}</span>${off.length?`<span class="chip off">Off ${off.length===5?'all week':off.map(d=>DAY[dow(d)]).join(', ')}</span>`:''}${pl.off?'<span class="chip off">Off this week</span>':''}<div class="sp"></div><span class="small muted" title="Scripts with a Script Due Date this week, plus planned scripts not created yet, against their weekly target">${sw.due.length} due${planned?` + ${planned} planned`:''} / ${cap} target</span><div class="bar" style="width:80px"><i style="width:${Math.min(100,cap?load/cap*100:0)}%;${load>cap?'background:var(--red)':''}"></i></div>${ed?`<label class="small row" title="Scripts this person can write in a normal week" style="gap:4px">Target <input type="number" min="0" data-scap="${esc(m.id)}" value="${esc(m.scriptCap??'')}" placeholder="${esc(thr().scriptWeek||12)}" style="width:52px;padding:3px 6px">/wk</label><label class="small row"><input type="checkbox" data-planoff="${esc(pid)}" ${pl.off?'checked':''}> Off this week</label><button class="btn sm" data-addasg="${esc(pid)}">Add assignment</button>`:''}</div>
+        <div class="row small" style="gap:6px;margin-top:8px;flex-wrap:wrap"><span class="muted" style="font-weight:600">Due this week in Notion:</span>${bchips||'<span class="muted">nothing with a Script Due Date this week</span>'}${sw.overdue.length?`<button class="chip pick" data-tlist="po${esc(pid)}" style="color:var(--red)">${sw.overdue.length} overdue</button>`:''}${sw.nodate.length?`<button class="chip pick" data-tlist="pn${esc(pid)}" style="color:var(--amber)">${sw.nodate.length} with no script due date</button>`:''}</div>`;
       if(pl.assignments.length)h+=`<div class="tw"><table style="margin-top:8px"><tr><th>Batch</th>${TYPES.map(k=>`<th>${k}</th>`).join('')}<th>Research</th><th>Note</th><th>Created</th><th></th></tr>${pl.assignments.map((a,i)=>{const total=TYPES.reduce((s,k)=>s+(+a.counts?.[k]||0),0);const made=tasks().filter(t=>t.planRef===pid+'#'+a.id).length;return `<tr><td>${ed?`<select data-asg="${esc(pid)}" data-i="${i}" data-k="projectId"><option value="">Pick…</option>${projects().filter(p=>!p.archived).map(p=>`<option value="${esc(p.id)}"${p.id===a.projectId?' selected':''}>${esc(p.id)}</option>`).join('')}</select>`:`<span class="mono">${esc(a.projectId)}</span>`}</td>${TYPES.map(k=>`<td>${ed?`<input type="number" min="0" style="width:52px" data-asg="${esc(pid)}" data-i="${i}" data-k="c.${k}" value="${esc(a.counts?.[k]||'')}">`:esc(a.counts?.[k]||'')}</td>`).join('')}<td><input type="checkbox" ${a.research?'checked':''} ${ed?'':'disabled'} data-asg="${esc(pid)}" data-i="${i}" data-k="research"></td><td>${ed?`<input data-asg="${esc(pid)}" data-i="${i}" data-k="note" value="${esc(a.note||'')}" style="width:140px">`:esc(a.note||'')}</td><td><div class="row" style="gap:4px"><div class="bar" style="width:60px"><i style="width:${total?Math.min(100,made/total*100):0}%"></i></div><span class="small">${made}/${total}</span></div></td><td class="row" style="gap:4px">${canMake&&a.projectId&&made<total?`<button class="btn sm lime" data-mkc="${esc(pid)}" data-i="${i}">Create concepts</button>`:''}${ed?`<button class="btn sm" data-delasg="${esc(pid)}" data-i="${i}">×</button>`:''}</td></tr>`}).join('')}</table></div>`;
-      else h+='<div class="small muted" style="margin-top:6px">No assignments this week</div>';
+      else h+=`<div class="small muted" style="margin-top:6px">No planned assignments this week.${canMake?' Use Add assignment to plan new scripts; once created they show above by Script Due Date.':''}</div>`;
       h+='</div>';
     });
   });
@@ -988,7 +996,7 @@ function batchStats(p){
   const base=Math.max(size,pt.length);
   const remaining=Math.max(0,base-delivered);
   const pc=pct(delivered,base)??0;
-  const status=!size?'Add number of concepts':notYet>0?'Concepts missing in Notion':delivered>=base&&base?'Complete':'In progress';
+  const status=!size?(pt.length&&delivered>=pt.length?'Complete':'Batch size not set'):notYet>0?`${notYet} still to create`:delivered>=base&&base?'Complete':'In progress';
   return {size,inNotion:pt.length,delivered,inEdit,before,notYet,remaining,pc,status};
 }
 const stChip=st=>`<span class="chip ${st==='Complete'?'green':st==='In progress'?'':'off'}">${esc(st)}</span>`;
@@ -1012,12 +1020,14 @@ PAGES.brands=function(){
   return h;
 };
 /* ---------- red flags ---------- */
-const FLAG_ORDER=['Needs reassigning','No editor assigned','Overdue','Editing too long','Heavy revisions','Assigned to someone away','No edit due date','Due soon'];
+const FLAG_ORDER=['Needs reassigning','No editor assigned','Overdue','Script overdue','Editing too long','Heavy revisions','Assigned to someone away','No edit due date','No script due date','Due soon'];
 function redFlags(t){
   const th=thr(),t0=today(),f=[];if(isDone(t))return f;
   if(t.status==='Need to reassign edit')f.push('Needs reassigning');
   if(EDIT_LOAD.includes(t.status)&&!t.editor&&!t.edName)f.push('No editor assigned');
-  if(t.editDue&&t.editDue<t0)f.push('Overdue');
+  if(t.editDue&&t.editDue<t0&&t.status!=='Ready to upload')f.push('Overdue');
+  else if(SCRIPTING.includes(t.status)&&t.scriptDue&&t.scriptDue<t0)f.push('Script overdue');
+  if(SCRIPTING.includes(t.status)&&!t.scriptDue)f.push('No script due date');
   if(t.status==='Editing'&&t.editStarted&&daysBetween(t.editStarted,t0)>th.tooLong)f.push('Editing too long');
   if((t.revisions||0)>=th.heavyRev)f.push('Heavy revisions');
   if([t.cs,t.editor].some(x=>x&&!availability(x,dueOf(t)).ok))f.push('Assigned to someone away');
@@ -1115,7 +1125,7 @@ PAGES.dashboard=function(){
   const byStage={};open.forEach(t=>{const s=STAGE[t.status]||'Scripting';byStage[s]=(byStage[s]||0)+1});
   const flagged=ts.filter(t=>redFlags(t).length);
   const fcount={};flagged.forEach(t=>redFlags(t).forEach(f=>fcount[f]=(fcount[f]||0)+1));
-  const overdue=open.filter(t=>t.editDue&&t.editDue<today()).length;
+  const overdue=open.filter(t=>t.editDue&&t.editDue<today()&&t.status!=='Ready to upload').length;
   const er=editorRows(),cap=teamCapacity(wk),load=er.reduce((s,r)=>s+r.load,0),over=er.filter(r=>r.status==='Over capacity');
   const wow=weeksOfWork(),th=thr();
   const ab=activeBrands(),weekTarget=ab.reduce((s,b)=>s+brandTarget(b),0);
@@ -1137,7 +1147,7 @@ PAGES.dashboard=function(){
   h+=section('1','Needs your attention','Problems to fix today. Click a card to see the list.',`<div class="grid g3">${tile('Overdue concepts',overdue,'Past their edit due date and not delivered yet',{color:overdue?bad:good,go:'redflags'})}${tile('Other red flags',Math.max(0,flagged.length-overdue),Object.entries(fcount).filter(([f])=>f!=='Overdue').map(([f,n])=>`${n} ${f.toLowerCase()}`).join(', ')||'Nothing else flagged',{color:flagged.length>overdue?warn:good,go:'redflags'})}${tile('Editors over capacity',over.length,over.length?over.map(r=>esc(r.name)+` (${r.load}/${r.cap})`).join(', '):'Everyone has room or is at capacity',{color:over.length?bad:good,go:'editors'})}</div>`,overdue||over.length?'red':'green');
   // 2 this week's output
   const pctT=weekTarget?Math.round(delWk/weekTarget*100):0;
-  h+=section('2',"This week's output",`Video concepts. The weekly target is each active brand's agreed number added up (${ab.map(b=>esc(b.name)+' '+brandTarget(b)).join(', ')||'no active brands'}).`,`<div class="grid g3">${tile('Delivered this week',`${delWk}<span class="muted" style="font-size:18px"> / ${weekTarget}</span>`,`${pctT}% of the weekly target`,{color:delWk>=weekTarget?good:inherit()})}${tile('Due this week',dueWk,'Not delivered yet, edit due date falls this week',{go:'timeline'})}${tile(`Delivered in ${MON[+mk.slice(5)-1]}`,delMonth,`Since 1 ${MON[+mk.slice(5)-1]}`)}</div><div class="card" style="margin-top:14px"><div class="small muted" style="font-weight:600">Each brand this week</div>${ab.map(b=>{const n=deliveredIn(t=>P(t.projectId)?.code===b.code,wk,we),tg=brandTarget(b);return `<div class="row small" style="margin-top:8px"><span style="width:140px">${esc(b.name)}</span><div class="bar" style="flex:1;height:10px"><i style="width:${Math.min(100,n/tg*100)}%;${n>=tg?'background:var(--green)':''}"></i></div><span style="width:60px;text-align:right"><b>${n}</b> / ${tg}</span></div>`}).join('')}</div>`);
+  h+=section('2',"This week's output",`Video concepts. The weekly target is each active brand's agreed number added up (${ab.map(b=>esc(b.name)+' '+brandTarget(b)).join(', ')||'no active brands'}).`,`<div class="grid g3">${tile('Delivered this week',`${delWk}<span class="muted" style="font-size:18px"> / ${weekTarget}</span>`,`${pctT}% of the weekly target`,{color:delWk>=weekTarget?good:inherit()})}${tile('Due this week',dueWk,'Not delivered yet, edit due date falls this week',{go:'timeline'})}${(()=>{const s2={due:0,done:0,od:0};csRows().forEach(m=>{const w=scriptWeek(m.id,wk);s2.due+=w.due.length;s2.done+=w.done.length;s2.od+=w.overdue.length});return tile('Scripts this week',`${s2.done}<span class="muted" style="font-size:18px"> / ${s2.due}</span>`,`done, by Script Due Date${s2.od?` · <b style="color:var(--red)">${s2.od} overdue</b>`:''}`,{go:'thisweek'})})()}${tile(`Delivered in ${MON[+mk.slice(5)-1]}`,delMonth,`Since 1 ${MON[+mk.slice(5)-1]}`)}</div><div style="margin-top:14px">${deliveredBars()}</div><div class="card" style="margin-top:14px"><div class="small muted" style="font-weight:600">Each brand this week</div>${ab.map(b=>{const n=deliveredIn(t=>P(t.projectId)?.code===b.code,wk,we),tg=brandTarget(b);return `<div class="row small" style="margin-top:8px"><span style="width:140px">${esc(b.name)}</span><div class="bar" style="flex:1;height:10px"><i style="width:${Math.min(100,n/tg*100)}%;${n>=tg?'background:var(--green)':''}"></i></div><span style="width:60px;text-align:right"><b>${n}</b> / ${tg}</span></div>`}).join('')}</div>`);
   // 3 pipeline
   const mxS=Math.max(1,...STAGES.map(s=>byStage[s]||0));
   h+=section('3','Where the work is','Every concept that isn\'t delivered yet, by stage. Work flows from top to bottom.',`<div class="grid g2"><div class="grid" style="grid-template-columns:1fr 1fr;gap:14px;align-content:start">${tile('Concepts in progress',open.length,'Everything not delivered yet')}${tile('Ready to edit',byStage['Ready to edit']||0,'Waiting for an editor to start')}${tile('In editing or review',inEdit,'Being edited, reviewed or revised')}${tile('Ready to upload',byStage['Ready to upload']||0,'Approved, waiting to go to the client tracker',{go:'uploads'})}</div><div class="card">${STAGES.map(s=>`<div class="row small" style="margin-top:9px"><span style="width:130px">${esc(s)}</span><div style="flex:1;background:var(--soft);border-radius:4px;height:20px"><i style="display:block;height:100%;width:${(byStage[s]||0)/mxS*100}%;background:${STAGE_COL[s]};border-radius:4px"></i></div><b style="width:32px;text-align:right">${byStage[s]||0}</b></div>`).join('')}</div></div>`);
@@ -1321,7 +1331,7 @@ function invoicesFor(mid){return D.invoices[mid]?.items||[]}
 PAGES.uploads=function(){
   const ts=tasks().filter(t=>t.status==='Ready to upload');
   const by={};ts.forEach(t=>{const c=P(t.projectId)?.code||'?';(by[c]=by[c]||[]).push(t)});
-  let h=`<h1>Ready to upload</h1><div class="small muted">Sort each concept into its brand's Creative Tracker with a Frame share link (status FOR REVIEW). Never tell clients from here.</div>`;
+  let h=`<h1>Ready to upload</h1><div class="small muted">Sort each concept into its brand's Creative Tracker with a Frame share link (status FOR REVIEW), then tick Uploaded. The app never contacts clients.</div>`;
   if(!ts.length)h+='<div class="empty card sec">Nothing waiting. All caught up.</div>';
   Object.keys(by).sort().forEach(c=>{const b=brands().find(x=>x.code===c);h+=`<div class="card sec"><div class="row"><h3>${esc(brandName(c))}</h3><span class="muted">${by[c].length}</span><div class="sp"></div>${safeUrl(b?.tracker)?`<a class="btn sm" href="${esc(safeUrl(b.tracker))}" target="_blank" rel="noopener">Creative Tracker ↗</a>`:'<span class="hint">Add the tracker link in Integrations</span>'}</div><table style="margin-top:6px">${by[c].map(t=>`<tr><td class="mono" style="cursor:pointer" data-task="${esc(t.id)}">${esc(t.title)}</td><td>${safeUrl(t.frameLink)?`<a href="${esc(safeUrl(t.frameLink))}" target="_blank" rel="noopener">Frame ↗</a>`:'<span class="chip red">No Frame link</span>'}</td><td>${t.editor?av(t.editor):''}</td><td class="small muted">${stageAgeDays(t)??''}${stageAgeDays(t)!=null?'d waiting':''}</td><td style="text-align:right"><button class="btn sm lime" data-uploaded="${esc(t.id)}">Uploaded</button></td></tr>`).join('')}</table></div>`});
   return h;
@@ -1435,7 +1445,7 @@ async function syncNotion(){
       curRow=r;const cs=match(jarr(r.CS)[0],'cs'),ed=match(jarr(r.Editor)[0],'editor');
       const f={title,projectId:projId,type:pn.type,status:r.Status||'Not started',cs:cs.mid,editor:ed.mid,csNid:cs.nid,edNid:ed.nid,csName:cs.name,edName:ed.name,assigned:r['date:ASSIGNED:start']||'',editStarted:r['date:Edit Started Date:start']||'',editDue:r['date:Edit Due Date:start']||'',delivered:r['date:Date Delivered:start']||'',datePaid:r['date:Date Paid:start']||'',scriptLink:(r['Script Link ']||'').trim(),frameLink:(r['Frame Link ']||'').trim(),rawFootage:(r['Raw Footage']||'').trim(),creator:jarr(r['Creator Profile'])[0]?'c'+pid32(jarr(r['Creator Profile'])[0]):'',creatorPrice:r['Creator Price']??null,creatorPaid:yes(r['Creator Paid?']),invoiced:yes(r['Invoiced?']),editorPrice:r['Editor Price']??null,editorPaid:yes(r['Editor Paid']),paymentBatch:r['Payment Batch']||'',month:r.Month||'',timesDelivered:r['Times Delivered']||0,lastEdited:r.lastEdited||'',notionId:nid,notionUrl:r.url,created:isoDay(r.createdTime)||''};
       if(f.status==='Delivered'&&f.delivered)f.firstDelivered=f.delivered;
-      {const sdn=r['date:Script Due Date:start'];if(sdn)f.scriptDue=sdn}
+      if('date:Script Due Date:start' in r)f.scriptDue=r['date:Script Due Date:start']||'';
       let old=D.tasks[id];
       if(!old){const adopt=tasks().find(t=>!t.notionId&&t.title===f.title);if(adopt){old={...D.tasks[adopt.id]};writes.push(['del','tasks',adopt.id])}}
       if(!old){writes.push(['tasks',id,{priority:'normal',assignees:[],...f,history:[{s:f.status,at:nowISO(),by:'import'}],histFromImport:true,activity:[{at:nowISO(),by:'',text:'imported from Notion'}]}]);created++;continue}
@@ -1624,11 +1634,30 @@ function createWeekModal(){
   modal(createModalHtml('Create all concepts for this week',`Week of ${esc(niceY(UI.week))} · every planned concept not created yet, for every strategist. Each goes into Notion with Status Scripting, its strategist as CS, and its batch's month.`,rowsH,n,null),()=>{$('#ccGo').onclick=()=>runCreate(jobs)});
 }
 
+function deliveredBars(hi){const weeks=[];for(let i=7;i>=0;i--)weeks.push(addDays(monday(today()),-7*i));const dw=weeks.map(w=>deliveredIn(()=>true,w,addDays(w,6)));const mx=Math.max(1,...dw);
+  const avg=Math.round(dw.slice(0,7).reduce((a,b)=>a+b,0)/7*10)/10;
+  weeks.forEach((w,i)=>{LISTS['dw'+w]={ts:tasks().filter(t=>isDone(t)&&isVideo(t)&&deliveredOn(t)>=w&&deliveredOn(t)<=addDays(w,6)),label:'Delivered, week of '+nice(w)}});
+  return `<div class="card"><div class="ubars">${weeks.map((w,i)=>`<button class="ub${w===(hi||monday(today()))?' on':''}" data-tlist="dw${w}" title="Week of ${esc(nice(w))}: ${dw[i]} delivered"><b>${dw[i]}</b><i style="height:${Math.round(dw[i]/mx*100)}%"></i><span>${i===7?'This wk':esc(nice(w))}</span></button>`).join('')}</div><div class="small muted" style="margin-top:8px">Video concepts by Notion's Date Delivered. Usual week (last 7 weeks): <b>${avg}</b>. Click a bar to see them.</div></div>`}
+/* ---------- scripts by Script Due Date ---------- */
+const SCRIPTING=['Scripting','Script in review','Script Needs Revision'];
+const stillScripting=t=>SCRIPT_ST.includes(t.status);
+function scriptWeek(mid,ws){const we=addDays(ws,6),t0=today();const mine=tasks().filter(t=>t.cs===mid);
+  const due=mine.filter(t=>t.scriptDue&&t.scriptDue>=ws&&t.scriptDue<=we);
+  const done=due.filter(t=>!stillScripting(t));
+  const overdue=mine.filter(t=>stillScripting(t)&&t.scriptDue&&t.scriptDue<(ws<monday(t0)?addDays(we,1):t0));
+  const nodate=mine.filter(t=>SCRIPTING.includes(t.status)&&!t.scriptDue);
+  return {due,done,todo:due.filter(stillScripting),overdue,nodate}}
+async function pushDates(t,obj){
+  if(LOCAL||!t.notionId)return;
+  try{const r=await api('/api/notion',{action:'dates',page:t.notionId,...obj});toast(`${Object.keys(obj).map(k=>k==='scriptDue'?'Script due date':'Edit due date').join(' and ')} saved in Notion`);if(r.lastEdited)patch('tasks',t.id,{lastEdited:r.lastEdited})}
+  catch(e){toast('Saved here, but not in Notion: '+mcpErr(e,'Notion')+' The next sync will put Notion\'s date back.','err')}}
+function scriptTarget(m){return m.scriptCap!=null&&m.scriptCap!==''?+m.scriptCap:(thr().scriptWeek||12)}
 /* ---------- shared: list of concepts in a pop-up ---------- */
 const LISTS={};
 function listBtn(key,ts,label,n,cls){LISTS[key]={ts,label};const c=n??ts.length;return c?`<button class="nlink ${cls||''}" data-tlist="${esc(key)}">${c}</button>`:'<span class="muted">0</span>'}
 function listModal(key){const L=LISTS[key];if(!L)return;const ts=L.ts.slice().sort((a,b)=>(dueOf(a)||'9').localeCompare(dueOf(b)||'9'));
   modal(`<h2>${esc(L.label)}</h2><div class="small muted">${ts.length} concept${ts.length===1?'':'s'}. Click one to open it.</div><div class="tw" style="max-height:60vh;overflow:auto;margin-top:10px"><table><tr><th>Concept</th><th>Brand</th><th>Status</th><th>Due</th><th>People</th></tr>${ts.map(t=>{const d=dueOf(t);const late=d&&d<today()&&!isDone(t)&&t.status!=='Ready to upload';return `<tr class="click" data-task="${esc(t.id)}"><td class="mono">${esc(t.title)}</td><td class="small">${esc(brandName(P(t.projectId)?.code||''))}</td><td><span class="chip" style="border-left:3px solid ${STAGE_COL[STAGE[t.status]]||'var(--line)'}">${esc(fr(t.status))}</span></td><td class="small ${late?'bad':''}">${d?esc(nice(d))+(late?' (late)':''):'<span class="muted">None</span>'}</td><td>${[t.cs,t.editor].filter(Boolean).map(x=>av(x)).join(' ')}</td></tr>`}).join('')||'<tr><td colspan="5" class="muted">Nothing here.</td></tr>'}</table></div><div class="row" style="margin-top:12px"><div class="sp"></div><button class="btn" data-close>Close</button></div>`)}
+const hasEditTimes=()=>tasks().some(t=>t.lastEdited);
 const movedSince=(t,day)=>(t.lastEdited&&isoDay(t.lastEdited)>=day)||(t.history||[]).some(h=>h.by!=='import'&&isoDay(h.at)>=day)||(t.activity||[]).some(a=>a.by&&isoDay(a.at)>=day);
 
 /* ---------- Assign queue ---------- */
@@ -1727,17 +1756,13 @@ PAGES.thisweek=function(){
     const late=active.filter(t=>t.editDue&&t.editDue<ref);const untouched=active.filter(t=>!movedSince(t,ws));
     const offAll=[0,1,2,3,4].every(i=>awayOn(m.id,addDays(ws,i),addDays(ws,i)));
     return {m,assigned,done,carried,late,active,untouched,offAll,total:[...new Set([...carried,...assigned,...done])]}});
-  const csDone=t=>inW(scriptDoneBy(t))||(inW(t.scriptDue)&&!SCRIPT_ST.includes(t.status));
-  const csRowsW=csRows().map(m=>{const pool=tasks().filter(t=>t.cs===m.id);
-    const assigned=pool.filter(t=>inW(t.scriptDue));const done=pool.filter(csDone);const active=pool.filter(t=>SCRIPT_ST.includes(t.status)&&t.status!=='Not started'||(t.status==='Not started'&&t.scriptDue));
-    const carried=[...new Set([...active.filter(t=>!inW(t.scriptDue)),...done.filter(t=>!inW(t.scriptDue))])];
-    const late=active.filter(t=>t.scriptDue&&t.scriptDue<ref);const untouched=active.filter(t=>!movedSince(t,ws));
-    const offAll=[0,1,2,3,4].every(i=>awayOn(m.id,addDays(ws,i),addDays(ws,i)));
-    return {m,assigned,done,carried,late,active,untouched,offAll,total:[...new Set([...carried,...assigned,...done])]}});
-  const verdict=r=>r.offAll?'<span class="chip">Off this week</span>':!r.active.length&&!r.assigned.length?'<span class="chip">No work</span>':r.active.length&&r.untouched.length===r.active.length&&off===0?'<span class="chip red">Nothing moved</span>':r.late.length?`<span class="chip off">${r.late.length} delayed</span>`:r.untouched.length&&off===0?`<span class="chip off">${r.untouched.length} not touched</span>`:'<span class="chip green">All moving</span>';
+  const csRowsW=csRows().map(m=>{const w=scriptWeek(m.id,ws);const offAll=[0,1,2,3,4].every(i=>awayOn(m.id,addDays(ws,i),addDays(ws,i)));
+    const active=[...new Set([...w.todo,...w.overdue])];
+    return {m,assigned:w.due,done:w.done,todo:w.todo,late:w.overdue,nodate:w.nodate,active,untouched:active.filter(t=>!movedSince(t,ws)),offAll,carried:[],total:w.due,cs:true}});
+  const verdict=r=>r.cs?(r.offAll?'<span class="chip">Off this week</span>':!r.assigned.length&&!r.late.length?(r.nodate.length?`<span class="chip off">${r.nodate.length} without a script due date</span>`:'<span class="chip">Nothing due</span>'):r.late.length?`<span class="chip red">${r.late.length} overdue</span>`:r.assigned.length&&r.done.length===r.assigned.length?'<span class="chip green">All scripts done</span>':r.untouched.length===r.active.length&&r.active.length&&off===0&&hasEditTimes()?'<span class="chip off">Nothing moved yet</span>':'<span class="chip green">On track</span>'):r.offAll?'<span class="chip">Off this week</span>':!r.active.length&&!r.assigned.length?'<span class="chip">No work</span>':r.active.length&&r.untouched.length===r.active.length&&off===0&&hasEditTimes()?'<span class="chip red">Nothing moved</span>':r.late.length?`<span class="chip off">${r.late.length} delayed</span>`:r.untouched.length&&off===0&&hasEditTimes()?`<span class="chip off">${r.untouched.length} not touched</span>`:'<span class="chip green">All moving</span>';
   const table=(title,rows,cols,kind)=>{if(!rows.length)return '';return `<h2 class="sec">${title}</h2><div class="card tw"><table><tr><th>Person</th>${cols.map(c=>`<th style="text-align:right">${c[1]}<div class="small muted" style="font-weight:500;text-transform:none;letter-spacing:0">${c[2]}</div></th>`).join('')}<th>How it's going</th></tr>${rows.sort((a,b)=>b.late.length-a.late.length||b.assigned.length-a.assigned.length).map(r=>{const nm=r.m.name.split(' ')[0];
     return `<tr><td>${av(r.m.id)} ${esc(r.m.name)}</td>${cols.map(([f,lab])=>{const k=kind+f+r.m.id;if(f==='done'){const n=r.done.length,tt=r.total.length;LISTS[k]={ts:r.done,label:nm+' · done'};return `<td style="text-align:right">${n?`<button class="nlink ok" data-tlist="${esc(k)}">${n}</button>`:'0'}<span class="muted">/${tt}</span>${tt?`<div class="mini"><i style="width:${Math.min(100,Math.round(n/tt*100))}%"></i></div>`:''}</td>`}
-      return `<td style="text-align:right">${listBtn(k,r[f],nm+' · '+lab.toLowerCase(),null,f==='late'?'bad':'')}</td>`}).join('')}<td>${verdict(r)}</td></tr>`}).join('')}</table></div>`};
+      return `<td style="text-align:right">${listBtn(k,r[f],nm+' · '+lab.toLowerCase(),null,f==='late'?'bad':f==='nodate'?'warn':'')}</td>`}).join('')}<td>${verdict(r)}</td></tr>`}).join('')}</table></div>`};
   const A=[...new Set([...edRows,...csRowsW].flatMap(r=>r.assigned))],DN=[...new Set([...edRows,...csRowsW].flatMap(r=>r.done))],LT=[...new Set([...edRows,...csRowsW].flatMap(r=>r.late))];
   LISTS.twA={ts:A,label:'Assigned this week'};LISTS.twD={ts:DN,label:'Done this week'};LISTS.twL={ts:LT,label:'Delayed'};
   const del=tasks().filter(t=>isDone(t)&&inW(deliveredOn(t)));LISTS.twU={ts:del,label:'Delivered this week'};
@@ -1746,14 +1771,15 @@ PAGES.thisweek=function(){
   const weeks=[];for(let i=7;i>=0;i--)weeks.push(addDays(monday(today()),-7*i));const dw=weeks.map(w=>deliveredIn(()=>true,w,addDays(w,6)));const mx=Math.max(1,...dw);
   let h=`<div class="row"><h1>This week</h1><div class="sp"></div><button class="btn sm" data-twoff="-1">‹ Prev</button><b>Week of ${esc(niceY(ws))}</b><button class="btn sm" data-twoff="1" ${off>=0?'disabled':''}>Next ›</button>${off?'<button class="btn sm" data-twoff="0">This week</button>':''}</div>
   <div class="small muted">What each person was given this week, what they finished, who's delayed, and whether every concept moved${off?'':' (so far)'}.</div>
-  <div class="grid g4 sec"><div class="card"><div class="small muted">Assigned</div><div class="stat">${listBtn('twA',A)}</div><div class="small muted">due this week (script or edit)</div></div>
+  <div class="grid g4 sec"><div class="card"><div class="small muted">Assigned</div><div class="stat">${listBtn('twA',A)}</div><div class="small muted">Script Due Date or Edit Due Date this week</div></div>
   <div class="card"><div class="small muted">Done</div><div class="stat">${listBtn('twD',DN,null,null,'ok')}</div><div class="small muted">${A.length?Math.round(DN.length/A.length*100):0}% of assigned</div></div>
   <div class="card"><div class="small muted">Delayed</div><div class="stat">${listBtn('twL',LT,null,null,'bad')}</div><div class="small muted">past due, not done</div></div>
   <div class="card"><div class="small muted">Delivered</div><div class="stat">${listBtn('twU',del)}</div><div class="small muted">by Notion's Date Delivered</div></div></div>`;
-  if(off===0)h+=`<div class="card sec"><div class="row"><b>Goal by Friday: every active concept moves</b><div class="sp"></div><span><b>${moved.length}</b> of ${ACT.length} moved · ${pc}%</span></div><div class="bar" style="height:12px;margin:10px 0"><i style="width:${pc}%;background:var(--green)"></i></div><div class="row small muted"><span>"Moved" means it changed in Notion or here this week (status, people, dates).</span><div class="sp"></div>${still.length?`<button class="btn sm" data-tlist="twS">See the ${still.length} that haven't moved</button>`:''}</div></div>`;
+  if(off===0&&!hasEditTimes())h+=`<div class="hint sec">The "moved" goal needs each concept's last-edited time from Notion. It appears after the next ↻ Sync Notion.</div>`;
+  if(off===0&&hasEditTimes())h+=`<div class="card sec"><div class="row"><b>Goal by Friday: every active concept moves</b><div class="sp"></div><span><b>${moved.length}</b> of ${ACT.length} moved · ${pc}%</span></div><div class="bar" style="height:12px;margin:10px 0"><i style="width:${pc}%;background:var(--green)"></i></div><div class="row small muted"><span>"Moved" means it changed in Notion or here this week (status, people, dates).</span><div class="sp"></div>${still.length?`<button class="btn sm" data-tlist="twS">See the ${still.length} that haven't moved</button>`:''}</div></div>`;
   h+=table('Editors',edRows,[['carried','From earlier weeks','still open, due another week'],['assigned','Assigned this week','edit due this week'],['late','Delayed','past edit due, not done'],['done','Done','ready to upload or delivered']],'e');
-  h+=table('Strategists',csRowsW,[['assigned','Assigned this week','script due this week'],['carried','From earlier weeks','still scripting, due another week'],['late','Delayed','past script due, still scripting'],['done','Done','scripts past scripting']],'c');
-  h+=`<h2 class="sec">Delivered per week</h2><div class="card"><div class="ubars">${weeks.map((w,i)=>`<div class="ub${w===ws?' on':''}" title="Week of ${esc(nice(w))}: ${dw[i]}"><b>${dw[i]}</b><i style="height:${Math.round(dw[i]/mx*100)}%"></i><span>${i===7?'This wk':esc(nice(w))}</span></div>`).join('')}</div></div>`;
+  h+=table('Strategists (by Script Due Date)',csRowsW,[['assigned','Due this week','Script Due Date this week'],['done','Done','of those, past scripting'],['todo','Still scripting','due this week, not done yet'],['late','Overdue','script due date passed, still scripting'],['nodate','No script due date','scripting, date missing in Notion']],'c');
+  h+=`<h2 class="sec">Delivered per week</h2>`+deliveredBars(ws);
   return h;
 };
 
@@ -1914,6 +1940,7 @@ document.addEventListener('change',e=>{
   if(el.id==='shoots'){put('weeks',UI.week,{...(D.weeks[UI.week]||{}),shoots:el.value});return}
   if(ds.pname){const v=el.value.trim();if(!v)return;put('meta','people',{names:{...nameDir(),[ds.pname]:v}});const m=members().find(x=>x.notionId===ds.pname);if(m)patch('members',m.id,{notionName:v});toast('Saved '+v);return}
   if(el.id==='impDays'){saveSettings({impDays:+el.value});return}
+  if(ds.scap){const m=M(ds.scap);if(m)put('members',m.id,{...D.members[m.id],scriptCap:el.value===''?null:+el.value});toast(`${m?m.name:''}: ${el.value||thr().scriptWeek||12} scripts a week`);return}
   if(ds.btg){saveSettings({brands:brands().map(b=>b.code===ds.btg?{...b,target:el.value===''?null:+el.value}:b)});toast(`${brandName(ds.btg)}: ${el.value||thr().target} concepts a week`);return}
   if(ds.curb){saveSettings({brands:brands().map(b=>b.code===ds.curb?{...b,current:el.value}:b)});return}
   if(ds.psize){patch('projects',ds.psize,{size:+el.value||null});return}
@@ -1928,7 +1955,7 @@ document.addEventListener('change',e=>{
   if(ds.inl){if(ds.inl==='status')setStatus(ds.id,el.value);else{const t=T(ds.id);put('tasks',t.id,{...D.tasks[t.id],priority:el.value,activity:act(t,'set priority to '+el.value)})}return}
   if(!UI.task)return;
   const t=T(UI.task);if(!t)return;
-  if(ds.f){const f=ds.f;let v=el.type==='number'?(el.value===''?null:+el.value):el.value;if(el.type==='url'||f==='title')v=String(v||'').trim();if(f==='status'){setStatus(t.id,v);return}if(f==='title'&&!v)return;if(['editDue','scriptDue'].includes(f)&&v){const bad=[t.cs,t.editor].filter(x=>x&&!availability(x,v).ok);if(bad.length)toast(`Heads up: ${bad.map(mName).join(', ')} is away before this date.`,'err')}put('tasks',t.id,{...D.tasks[t.id],[f]:v,activity:act(t,`set ${f} to ${v??'empty'}`)});return}
+  if(ds.f){const f=ds.f;let v=el.type==='number'?(el.value===''?null:+el.value):el.value;if(el.type==='url'||f==='title')v=String(v||'').trim();if(f==='status'){setStatus(t.id,v);return}if(f==='title'&&!v)return;if(['editDue','scriptDue'].includes(f)&&v){const bad=[t.cs,t.editor].filter(x=>x&&!availability(x,v).ok);if(bad.length)toast(`Heads up: ${bad.map(mName).join(', ')} is away before this date.`,'err')}put('tasks',t.id,{...D.tasks[t.id],[f]:v,activity:act(t,`set ${f} to ${v??'empty'}`)});if(['editDue','scriptDue'].includes(f))pushDates(t,{[f]:v||''});return}
   if(ds.fc){put('tasks',t.id,{...D.tasks[t.id],[ds.fc]:el.checked});return}
   if(ds.assign){if(!assignField(t.id,ds.assign,el.value))el.value=t[ds.assign]||'';return}
   if(ds.sub!==undefined){const s=[...(t.subtasks||[])];s[+ds.sub]={...s[+ds.sub],done:el.checked};put('tasks',t.id,{...D.tasks[t.id],subtasks:s});return}
