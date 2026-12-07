@@ -1412,8 +1412,10 @@ async function syncNotion(){
     if(canLogins()){try{step(12,'Reading logins…');const lr=await nAll('logins');const items=lr.map(r=>({id:pid32(r.url),app:String(r['App Name']||'').trim()||'Untitled',email:String(r.Email||''),password:String(r.Passwords||''),notes:String(r.Notes||'')}));const old=JSON.stringify(D.vault?.logins?.items||[]);if(old!==JSON.stringify(items))await put('vault','logins',{items,at:nowISO()})}catch(e){console.warn('logins',e)}}
     const cutoff=addDays(today(),-days)<'2026-09-01'?addDays(today(),-days):'2026-09-01';
     step(15,'Reading concepts…');
-    const rows=(await nAll('tasks',{cutoff},n=>step(Math.min(35,15+n/25),`Reading concepts… ${n}`))).filter(r=>r.Status!=='Delivered'||(r['date:Date Delivered:start']||'')>=cutoff);
-    Object.entries(rows.people||{}).forEach(([id,n])=>{if(n&&!users[id])users[id]=n});
+    const allRows=await nAll('tasks',{cutoff},n=>step(Math.min(35,15+n/25),`Reading concepts… ${n}`));
+    const liveIds=new Set(allRows.map(r=>pid32(r.url)));
+    const rows=allRows.filter(r=>r.Status!=='Delivered'||(r['date:Date Delivered:start']||'')>=cutoff);
+    Object.entries(allRows.people||{}).forEach(([id,n])=>{if(n&&!users[id])users[id]=n});
     const need=new Set();rows.forEach(r=>[...jarr(r.CS),...jarr(r.Editor)].forEach(u=>{const id=String(u).replace('user://','');if(id&&users[id]===undefined)need.add(id)}));
     let k=0;for(const id of need){k++;step(35+5*k/need.size,`Looking up people… ${k}/${need.size}`);try{const j=await api('/api/notion',{part:'user',id});users[id]=j.name||''}catch{users[id]=''}}
     const dir=nameDir();Object.entries(dir).forEach(([id,n])=>{if(!users[id])users[id]=n});
@@ -1436,8 +1438,10 @@ async function syncNotion(){
     let created=0,updated=0,same=0;const newProj={};
     for(const r of rows){
       const title=String(r.Concept||'').trim();if(!title)continue;
-      const pn=parseName(title);
+      let pn=parseName(title);
+      if(!pn||pn.batch==null){const ph=title.match(/^WAD_([A-Z]+?)(\d+)_?$/);if(ph)pn={prefix:'WAD',code:ph[1],batch:+ph[2],type:'',num:0};}
       if(!pn||pn.batch==null){if(!/research/i.test(title))bad.push(title);continue}
+      if(!pn.type&&!/research/i.test(title))bad.push(title+' (imported, needs a type and number)');
       let code=pn.code;if(!codes.includes(code)){const c2=codes.find(c=>code.startsWith(c));if(c2)code=c2;else unknown.add(code)}
       const projId=code+pn.batch;
       if(!D.projects[projId]&&!newProj[projId]){const bn=jarr(r.Brands).map(u=>brandById[pid32(u)]).find(Boolean);newProj[projId]=1;writes.push(['projects',projId,{code,batch:pn.batch,name:(bn||brandName(code))+' batch '+pn.batch,month:r.Month||'',color:['#CBFF3D','#FF3EA6','#5BE6FF','#F08C00','#9C6ADE','#2F9E44'][(projects().length+Object.keys(newProj).length)%6],targets:{},created:today()}])}
@@ -1455,11 +1459,16 @@ async function syncNotion(){
       if(changed.status){nt.history=[...(old.history||[]),{s:f.status,at:nowISO(),by:'import'}];if(f.status==='Video Needs Revision')nt.revisions=(old.revisions||0)+1;nt.activity=[...(old.activity||[]),{at:nowISO(),by:'',text:'moved this to '+f.status+' in Notion'}].slice(-80)}
       writes.push(['tasks',id,nt]);updated++;
     }
+    // Concepts deleted or archived in Notion: take them out of the app too.
+    let removed=0;
+    if(allRows.length>50){const gone=tasks().filter(t=>t.notionId&&!liveIds.has(t.notionId));
+      if(gone.length<=Math.max(20,allRows.length*0.2)){gone.forEach(t=>writes.push(['del','tasks',t.id]));removed=gone.length}
+      else console.warn('sync: '+gone.length+' concepts missing from Notion, not removing (looks like a partial read)')}
     let done=0;const queue=[...writes];
     const worker=async()=>{while(queue.length){const w=queue.shift();if(w[0]==='del')await del(w[1],w[2]);else await put(w[0],w[1],w[2]);done++;if(done%10===0||!queue.length)step(42+56*done/Math.max(1,writes.length),`Saving ${done}/${writes.length}…`)}};
     await Promise.all([1,2,3,4,5,6].map(worker));
     const wk0=monday(today()),dWk=rows.filter(r=>r.Status==='Delivered'&&(r['date:Date Delivered:start']||'')>=wk0).length;
-    const summary=`${rows.length} concepts read (${dWk} delivered this week in Notion): ${created} new, ${updated} updated, ${same} unchanged. ${limited?'Creators skipped (Notion SQL limit; they refresh next time).':cr.length+' creators.'}`;
+    const summary=`${rows.length} concepts read (${dWk} delivered this week in Notion): ${created} new, ${updated} updated, ${same} unchanged${removed?`, ${removed} removed (deleted in Notion)`:''}. ${limited?'Creators skipped (Notion SQL limit; they refresh next time).':cr.length+' creators.'}`;
     await put('sync','last',{at:nowISO(),by:myId(),summary,unmatched:Object.values(unmatched).sort((a,b)=>b.count-a.count),unknown:[...unknown],badNames:bad});
     SYNC={running:false,pct:100,msg:'Done. '+summary,err:''};toast(Object.keys(unmatched).length?`Synced. ${Object.keys(unmatched).length} Notion people aren't in the team yet (People and access).`:'Synced with Notion');
   }catch(e){console.error(e);SYNC={running:false,pct:0,msg:'Sync stopped.',err:mcpErr(e,'Notion')};toast(SYNC.err,'err')}
@@ -1617,7 +1626,14 @@ function createModalHtml(title,sub,rowsHtml,n,month){
   return `<h2>${title}</h2><div class="small muted">${sub}</div><div class="tw"><table style="margin-top:10px">${rowsHtml}</table></div><div class="grid g3" style="margin-top:10px"><label class="f">Script due<input type="date" id="ccS" value="${addDays(UI.week,4)}"></label><label class="f">Edit due (optional)<input type="date" id="ccE"></label><label class="f">Month in Notion<select id="ccM">${month==null?'<option value="">Each batch\'s own month</option>':''}${MONTHS.map(m=>`<option${m===month?' selected':''}>${m}</option>`).join('')}</select></label></div><div class="row" style="margin-top:14px"><div class="sp"></div><button class="btn" data-close>Cancel</button><button class="btn pri" id="ccGo">Create ${n} concepts in Notion</button></div>`}
 async function runCreate(jobs){const sd=$('#ccS').value,edd=$('#ccE').value,mp=$('#ccM').value;
   for(const {pid} of jobs){const mid=pid.split('_')[1];const a2=availability(mid,sd);if(!a2.ok){toast(a2.msg,'err');return}}
-  const btn=$('#ccGo');btn.disabled=true;btn.textContent='Creating in Notion…';
+  const btn=$('#ccGo');
+  if(!btn.dataset.ok){const warn=[];
+    for(const {pid,a} of jobs){const mid=pid.split('_')[1];const others={};tasks().filter(t=>t.projectId===a.projectId&&t.cs&&t.cs!==mid).forEach(t=>others[t.cs]=(others[t.cs]||0)+1);
+      const mine=tasks().filter(t=>t.projectId===a.projectId&&t.cs===mid).length;const top=Object.entries(others).sort((x,y)=>y[1]-x[1])[0];
+      if(top&&top[1]>mine)warn.push(`${a.projectId} is on ${mName(mid)}'s card, but ${top[1]} of its concepts in Notion belong to ${mName(top[0])}${mine?` (${mine} to ${mName(mid)})`:''}.`)}
+    if(warn.length){let w=$('#ccWarn');if(!w){w=document.createElement('div');w.id='ccWarn';w.className='small';w.style.cssText='color:var(--amber);margin-top:10px';btn.parentNode.before(w)}
+      w.innerHTML='<b>Check the strategist.</b> '+warn.map(esc).join(' ')+' Fix the card in the planner, or press the button again to create anyway.';btn.dataset.ok='1';btn.textContent='Create anyway';return}}
+  btn.disabled=true;btn.textContent='Creating in Notion…';
   try{const r=await createPlanned(jobs,sd,edd,mp,(i,n)=>{btn.textContent=`Creating in Notion… ${i}/${n}`});reportCreate(r);closeModal()}
   catch(e){btn.disabled=false;btn.textContent='Try again';toast('Notion: '+mcpErr(e,'Notion'),'err')}}
 function createConceptsModal(pid,i){
