@@ -109,7 +109,7 @@ function val(p, out, name, people) {
 }
 
 function rowOf(page, people, rename) {
-  const o = { url: page.url, createdTime: page.created_time };
+  const o = { url: page.url, createdTime: page.created_time, lastEdited: page.last_edited_time };
   for (const [k, p] of Object.entries(page.properties || {})) val(p, o, (rename && rename[k]) || k, people);
   return o;
 }
@@ -182,6 +182,23 @@ module.exports = async (req, res) => {
         }
       }
       return res.json({ results: out, scriptDueColumn: !!sd });
+    }
+    if (b.action === 'assign') {
+      // Assign queue: set the Editor on one concept, and optionally its edit due date and status.
+      if (!who.fulltime) return res.status(403).json({ code: 'forbidden', error: 'Only full-time team members can assign work.' });
+      const idOk = v => /^[0-9a-f]{32}$/i.test(String(v || '').replace(/-/g, ''));
+      if (!idOk(b.page) || !idOk(b.editor)) return res.status(400).json({ error: 'Missing concept or editor' });
+      const ds = await notion('/data_sources/' + DS.tasks);
+      const byNorm = {}; for (const [n, p] of Object.entries(ds.properties || {})) byNorm[norm(n)] = { name: n, type: p.type };
+      const P = n => byNorm[norm(n)];
+      const pr = {};
+      pr[(P('Editor') || { name: 'Editor' }).name] = { people: [{ id: b.editor }] };
+      if (P('Edit Due Date') && /^\d{4}-\d{2}-\d{2}$/.test(b.editDue || '')) pr[P('Edit Due Date').name] = { date: { start: b.editDue } };
+      const ALLOWED = ['Ready to edit', 'Editing'];
+      const st = P('Status');
+      if (st && ALLOWED.includes(b.status)) pr[st.name] = st.type === 'select' ? { select: { name: b.status } } : { status: { name: b.status } };
+      const pg = await notion('/pages/' + String(b.page).replace(/-/g, ''), 'PATCH', { properties: pr });
+      return res.json({ ok: true, lastEdited: pg.last_edited_time });
     }
     if (part === 'users') {
       const q = new URLSearchParams({ page_size: '100' });
