@@ -682,7 +682,7 @@ function loadFor(mid,wk){
 }
 /* ---------- pages ---------- */
 function guideCard(){if(lsGet('wads.guide.'+(myUid||'x'),false))return '';const adm=isAdmin();return `<div class="guide"><div class="row"><h3>👋 How WADs Workspace works</h3><div class="sp"></div><button class="btn sm" data-guide="1">Got it, hide this</button></div><ol class="small">
-<li><b>Notion is the master copy.</b> The app syncs by itself at 08:00 and 12:00, or press <b>↻ Sync Notion</b> (top right) any time. It only writes to Notion in three places: <b>Create concepts</b> in the CS planner, <b>Assign queue</b>, and changing a <b>script or edit due date</b> on a concept.</li>
+<li><b>Notion is the master copy.</b> The app syncs by itself every hour from 08:00 to 18:00 while someone has it open, or press <b>↻ Sync Notion</b> (top right) any time. It only writes to Notion in three places: <b>Create concepts</b> in the CS planner, <b>Assign queue</b>, and changing a <b>script or edit due date</b> on a concept.</li>
 <li><b>${adm?'Start on the Dashboard.':'Start on My tasks.'}</b> ${adm?'Section 1 lists what needs fixing today; each card links to the full list.':'It shows your concepts, grouped by when they are due.'}</li>
 <li><b>Colours mean the same everywhere:</b> <span style="color:var(--green)">green = on track</span>, <span style="color:var(--amber)">amber = keep an eye on it</span>, <span style="color:var(--red)">red/pink = needs action</span>.</li>
 <li><b>Hover or tap any <span class="help" style="cursor:default">?</span></b> to see what a number means. The <a href="#" data-go="help">Help</a> page explains every page and stage.</li></ol></div>`}
@@ -1859,8 +1859,8 @@ PAGES.thisweek=function(){
   return h;
 };
 
-/* ---------- auto-sync at 08:00 and 12:00 WAT ---------- */
-const AUTO_SYNC_WAT=[8,12];
+/* ---------- auto-sync hourly 08:00 to 18:00 WAT ---------- */
+const AUTO_SYNC_WAT=[8,9,10,11,12,13,14,15,16,17,18];
 function lastSyncSlot(now){now=now||new Date();const w=new Date(now.getTime()+3600e3);const y=w.getUTCFullYear(),m=w.getUTCMonth(),d=w.getUTCDate(),hr=w.getUTCHours();const hrs=AUTO_SYNC_WAT.filter(x=>x<=hr);
   return (hrs.length?Date.UTC(y,m,d,hrs[hrs.length-1]):Date.UTC(y,m,d-1,AUTO_SYNC_WAT[AUTO_SYNC_WAT.length-1]))-3600e3}
 async function autoSyncCheck(){
@@ -1868,7 +1868,7 @@ async function autoSyncCheck(){
   const slot=lastSyncSlot(),last=lastSync()?.at;if(last&&new Date(last).getTime()>=slot)return;
   const r=await SB.from('docs').insert({coll:'sync',id:'auto-'+new Date(slot).toISOString().slice(0,13),data:{by:myId(),at:nowISO()}});
   if(r.error)return; // someone else already took this slot
-  toast('Auto-syncing with Notion (scheduled 08:00 and 12:00 WAT)…');syncNotion();
+  toast('Auto-syncing with Notion (hourly, 08:00 to 18:00)…');syncNotion();
 }
 /* ---------- batches (month = batch) ---------- */
 function batchStatsFull(p){const tg=p.targets||{};const res={};TYPES.forEach(k=>{const t=+tg[k]||0;const made=tasks().filter(x=>x.projectId===p.id&&typeOf(x)===k).length;
