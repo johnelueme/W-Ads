@@ -262,6 +262,7 @@ const HELP={
  'Current batch':'The batch the brand card opens and the progress numbers use.',
  'Edit due':'The edit due date from Notion.',
  'Flags':'Why this concept is flagged. Thresholds are at the bottom of the page.',
+ 'Time vs delivered':'Top bar: how much of the batch\'s days have gone. Bottom bar: how many of its concepts are delivered. From the halfway point, if delivered is more than 25 points behind time, the batch shows as Behind. Before halfway it shows In progress, since deliveries usually come later in a batch.',
  'Edit overdue':'Past the script stage, not delivered, and the Edit Due Date has passed. Ready to upload never counts.',
  'Script overdue':'Still in scripting (Not started, Scripting, Script in review or Script Needs Revision) and the Script Due Date has passed.',
  'Edits overdue':'Past the script stage, not delivered, and the Edit Due Date has passed. Ready to upload never counts.',
@@ -352,6 +353,7 @@ function brandName(code){return brands().find(b=>b.code===code)?.name||code}
 function tools(){return settings().tools||[{name:'Notion (PowerHouse)',owner:'Ops',desc:'Tasks, brands, creators',url:'https://app.notion.com/p/29130c7cb759809d9ff6dbd631292234'},{name:'Frame.io',owner:'Editors',desc:'Review and share edits',url:'https://next.frame.io/'},{name:'Playbook',owner:'Ops',desc:'Raw footage library',url:''},{name:'All Trackers sheet',owner:'Ops',desc:'Client Creative Trackers',url:''},{name:'Slack',owner:'Team',desc:'Team chat',url:'https://app.slack.com/'}]}
 function weights(){return {...DEF_WEIGHT,...(settings().weights||{})}}
 function holidays(){return settings().holidays||UAE_HOL}
+function batchLen(){return +thr().batchDays||32}
 function thr(){return {dueSoon:3,tooLong:5,heavyRev:2,pipeWeeks:4,target:5,newCap:3,scriptWeek:12,buffer:10,...(settings().thresholds||{})}}
 const isVideo=t=>typeOf(t)!=='STAT';
 /* ---------- persistence ---------- */
@@ -416,7 +418,7 @@ async function boot(){
   let lastLoad=Date.now();
   document.addEventListener('visibilitychange',()=>{if(!document.hidden&&Date.now()-lastLoad>60000){lastLoad=Date.now();loadAll().then(schedule).catch(()=>{})}});
   setTimeout(maybeDigest,8000);
-  setTimeout(autoSyncCheck,6000);setInterval(autoSyncCheck,60000);
+  setTimeout(autoSyncCheck,6000);setInterval(autoSyncCheck,60000);setTimeout(halfwayCheck,15000);setInterval(halfwayCheck,60000);
 }
 /* ---------- identity & access ---------- */
 function members(){return Object.entries(D.members).map(([id,m])=>({id,...m}))}
@@ -543,6 +545,7 @@ const NAVI={
  dashboard:'<rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/>',
  redflags:'<path d="M5 21V4"/><path d="M5 4h11l-2 4 2 4H5"/>',
  uploads:'<path d="M12 16V4"/><path d="M7 9l5-5 5 5"/><path d="M4 20h16"/>',
+ batches:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4M7 15h6"/>',
  brands:'<path d="M3 7l9-4 9 4-9 4z"/><path d="M3 12l9 4 9-4"/><path d="M3 17l9 4 9-4"/>',
  planner:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M8 3v4M16 3v4M3 10h18M8 14h3M8 17h6"/>',
  creators:'<path d="M15 10l5-3v10l-5-3"/><rect x="3" y="6" width="12" height="12" rx="2"/>',
@@ -566,7 +569,7 @@ function navItems(){
   const l=level(),it=[];
   if(l==='admin'){
     it.push(['lab','Today'],['dashboard','Dashboard'],['pipeline','Pipeline'],['thisweek','This week'],['redflags','Red flags'],['uploads','Ready to upload']);
-    it.push(['lab','Work'],['brands','Brands'],['planner','CS planner'],['creators','UGC hub']);
+    it.push(['lab','Work'],['batches','Brands & batches'],['brands','Brand boards'],['planner','CS planner'],['creators','UGC hub']);
     it.push(['lab','Editing'],['assignq','Assign queue'],['timeline','Edit timeline'],['capacity','Capacity plan'],['editors','Editors'],['payouts','Editor payouts']);
     it.push(['lab','Team'],['people','People and access'],['logins','Logins']);
     it.push(['lab','Reports'],['insights','Insights']);
@@ -1133,6 +1136,71 @@ function whatIf(wk,demand,th){
   return h;
 }
 function wiSave(){lsSet('wads.whatif',UI.wi);render()}
+/* ---------- Brands & batches: start date in, end date out, time vs delivery ---------- */
+function batchInfo(p){const len=batchLen(),t0=today(),pt=tasks().filter(t=>t.projectId===p.id&&isVideo(t));
+  const st=batchStats(p),start=p.start||'',end=start?addDays(start,len):'';
+  const scr=pt.filter(t=>SCRIPT_ST.includes(t.status)).length,prod=pt.filter(t=>CREATOR_ST.includes(t.status)).length,del=st.delivered,edit=pt.length-scr-prod-del;
+  const day=start?daysBetween(start,t0)+1:0,timePc=start?Math.max(0,Math.min(100,Math.round((day-1)/len*100))):0;
+  const base=st.size||pt.length,delPc=base?Math.round(del/base*100):0;
+  const half=start?addDays(start,Math.floor(len/2)):'';
+  let status,tone;
+  if(!start){status='No start date';tone='off'}
+  else if(start>t0){status='Starts '+nice(start);tone='off'}
+  else if(base&&del>=base){status='Complete';tone='green'}
+  else if(t0>end){status=`Ended ${nice(end)}`;tone='red'}
+  else if(daysBetween(t0,end)<=5){status=`Ends in ${daysBetween(t0,end)} day${daysBetween(t0,end)===1?'':'s'}`;tone='red'}
+  else if(timePc<50){status='In progress';tone='off'}
+  else if(delPc<timePc-25){status='Behind';tone='amber'}
+  else{status='On track';tone='green'}
+  return {len,start,end,day:Math.min(day,len),timePc,delPc,base,del,scr,prod,edit,half,status,tone,size:st.size,inNotion:pt.length}}
+function batchRowsFor(){const t0=today();
+  return projects().filter(p=>!p.archived&&brandOn(brands().find(b=>b.code===p.code)||{}))
+    .filter(p=>p.start||currentBatch(p.code)?.id===p.id||tasks().some(t=>t.projectId===p.id&&!isDone(t)))
+    .map(p=>({p,i:batchInfo(p)}))}
+PAGES.batches=function(){
+  if(!isAdmin())return '<div class="empty">Admins only.</div>';
+  const t0=today(),len=batchLen(),all=batchRowsFor();
+  const running=all.filter(r=>r.i.start&&r.i.end>=t0),nodate=all.filter(r=>!r.i.start),ended=all.filter(r=>r.i.start&&r.i.end<t0&&r.i.end>=addDays(t0,-120));
+  const tab=UI.tab.bb||'running',rows=(tab==='nodate'?nodate:tab==='ended'?ended:running).sort((a,b)=>(a.i.end||'9').localeCompare(b.i.end||'9')||a.p.id.localeCompare(b.p.id));
+  const behind=running.filter(r=>r.i.status==='Behind').length,soon=running.filter(r=>/^Ends in/.test(r.i.status)).length,halfNow=running.filter(r=>r.i.half&&r.i.half<=t0&&r.i.status!=='Complete');
+  const al=settings().batchAlerts||{};
+  let h=`<div class="row" style="align-items:flex-start"><div><h1>Brands &amp; batches</h1><div class="small muted" style="max-width:720px">Each brand's batch (Month) from the day it starts to the day it ends. Put in the <b>start date</b> and the <b>number of concepts</b>; the end date is worked out as ${len} days later, weekends included. Compare how much <b>time</b> has gone with how much is <b>delivered</b>.</div></div><div class="sp"></div><button class="btn pri" data-bnew="1">+ Start a new batch</button></div>`;
+  h+=summ(`<b>${running.length} batch${running.length===1?'':'es'} running.</b>${behind?` <b>${behind} behind</b> (past halfway and delivery more than 25 points behind time).`:''}${soon?` ${soon} end${soon===1?'s':''} within 5 days.`:''}${nodate.length?` ${nodate.length} current batch${nodate.length===1?' has':'es have'} no start date yet.`:''}`,behind||soon?'warn':'');
+  h+=`<div class="row sec" style="gap:6px">${[['running','Running',running.length],['nodate','No start date',nodate.length],['ended','Ended',ended.length]].map(([k,l,n])=>`<span class="chip ${tab===k?'dark':''}" style="cursor:pointer;padding:6px 12px" data-bbtab="${k}">${l} · ${n}</span>`).join('')}<div class="sp"></div><span class="small muted">Batch length</span><input type="number" min="7" max="60" data-blen="1" value="${len}" style="width:64px"><span class="small muted">days</span></div>`;
+  const bar=(pc,col,mark)=>`<div style="position:relative;height:8px;background:var(--soft);border-radius:4px;overflow:visible"><i style="display:block;height:100%;width:${pc}%;background:${col};border-radius:4px"></i>${mark?`<i style="position:absolute;left:50%;top:-3px;bottom:-3px;width:2px;background:var(--ink2);opacity:.35"></i>`:''}</div>`;
+  const tc={green:'var(--green)',amber:'var(--amber)',red:'var(--red)',off:'var(--muted)'};
+  h+=`<div class="card sec tw"><table><tr><th>Brand · batch</th><th>Start date</th><th>Ends</th><th>Concepts</th><th style="text-align:right">Scripting</th><th style="text-align:right">Production</th><th style="text-align:right">Editing</th><th style="text-align:right">Delivered</th><th style="min-width:190px">Time vs delivered</th><th>Status</th></tr>`+
+  (rows.map(({p,i})=>`<tr><td><span class="bp" style="background:${brandCol(p.code)}">&nbsp;</span> <a href="#" data-go="project:${esc(p.id)}"><b>${esc(brandName(p.code))}</b></a> <span class="muted">${esc(p.month||'Month '+p.batch)}</span></td>
+    <td><input type="date" data-bstart="${esc(p.id)}" value="${esc(i.start)}" style="width:140px"></td>
+    <td class="small" style="white-space:nowrap">${i.end?esc(nice(i.end)):'<span class="muted">Add a start date</span>'}</td>
+    <td><input type="number" min="0" data-psize="${esc(p.id)}" value="${p.size?esc(p.size):''}" placeholder="${i.size||i.inNotion||'?'}" style="width:70px"></td>
+    <td style="text-align:right">${i.scr||'<span class="muted">0</span>'}</td><td style="text-align:right">${i.prod||'<span class="muted">0</span>'}</td><td style="text-align:right">${i.edit||'<span class="muted">0</span>'}</td>
+    <td style="text-align:right"><b>${i.del}</b><span class="muted"> / ${i.base||'?'}</span></td>
+    <td>${i.start?`<div class="small muted" style="display:flex;justify-content:space-between"><span>Time · day ${Math.max(0,i.day)} of ${i.len}</span><b>${i.timePc}%</b></div>${bar(i.timePc,'var(--ink2)',1)}<div class="small muted" style="display:flex;justify-content:space-between;margin-top:5px"><span>Delivered</span><b style="color:${tc[i.tone==='amber'?'amber':i.tone==='green'?'green':'off']}">${i.delPc}%</b></div>${bar(i.delPc,'var(--green)')}`:'<span class="small muted">Starts when you add a date</span>'}</td>
+    <td><span class="chip" style="color:${tc[i.tone]};font-weight:600">${esc(i.status)}</span>${p.halfSent?`<div class="small muted" style="margin-top:3px">Halfway alert sent ${esc(nice(p.halfSent))}</div>`:i.half&&i.status!=='Complete'&&i.half>t0?`<div class="small muted" style="margin-top:3px">Halfway ${esc(nice(i.half))}</div>`:''}</td></tr>`).join('')||`<tr><td colspan="10" class="muted">${tab==='nodate'?'Every current batch has a start date.':tab==='ended'?'No batches ended in the last 120 days.':'No batches running. Press + Start a new batch.'}</td></tr>`)+`</table></div>`;
+  h+=`<div class="small muted sec">Scripting = Not started to Script Needs Revision. Production = creators and footage. Editing = Ready to edit to Ready to upload. The faint line on the time bar is the halfway point. Concepts: type the number agreed for the batch; until you do, the grey number is how many exist in Notion. Click a brand to open its board.</div>`;
+  h+=`<div class="card sec"><h3>Halfway alert in Slack</h3><div class="small muted" style="margin-top:4px">When a running batch reaches day ${Math.floor(len/2)+1} of ${len}, the app posts once to Slack and tags the person below, so renewal talks can start. It checks every minute while someone has the app open.</div>
+  <div class="row" style="margin-top:10px;flex-wrap:wrap;gap:14px;align-items:flex-end"><label class="small row"><input type="checkbox" id="baOn" ${al.on?'checked':''}> Send the halfway message</label><label class="f">Tag (Slack member ID)<input id="baTag" value="${esc(al.tag||'')}" placeholder="U0123ABCD" style="width:160px"></label><label class="f">Name to show<input id="baName" value="${esc(al.name||'Jonah')}" style="width:120px"></label><button class="btn pri" id="baSave">Save</button><button class="btn" id="baTest">Send a test message</button></div>
+  <div class="hint" style="margin-top:8px">Member ID: in Slack, open Jonah's profile, press ⋮, then <b>Copy member ID</b>. Channel: add <b>SLACK_BRANDS_WEBHOOK_URL</b> in Vercel (a webhook for the channel you want) to post there; without it, alerts go to your main Slack webhook.${halfNow.length&&al.on?'':''}</div></div>`;
+  return h;
+};
+function halfwayText(p,i,test){const al=settings().batchAlerts||{};const who=al.tag?`<@${al.tag}>`:(al.name||'Jonah');
+  return `${test?'[Test] ':''}:hourglass_flowing_sand: *${brandName(p.code)} · ${p.month||'Month '+p.batch}* is halfway: day ${i.day} of ${i.len}, ends ${nice(i.end)}. Delivered ${i.del}/${i.base||'?'} (${i.delPc}%). ${who} time to start the renewal conversation.`}
+async function halfwayCheck(){
+  if(LOCAL||!SESSION||!SB||!ready||!realMe())return;const al=settings().batchAlerts||{};if(!al.on)return;const t0=today();
+  for(const {p,i} of batchRowsFor()){if(p.halfSent||!i.start||i.half>t0||i.end<t0||i.status==='Complete')continue;
+    const r=await SB.from('docs').insert({coll:'sync',id:'half-'+p.id+'-'+i.start,data:{by:myId(),at:nowISO()}});if(r.error)continue;
+    try{await api('/api/slack',{text:halfwayText(p,i),channel:'brands'});patch('projects',p.id,{halfSent:t0})}catch(e){console.warn('halfway alert',e)}}
+}
+function newBatchModal(){const ab=brands().filter(brandOn);
+  const nextN=code=>Math.max(0,...projects().filter(p=>p.code===code).map(p=>+p.batch||0))+1;
+  modal(`<h2>Start a new batch</h2><div class="small muted">The end date is ${batchLen()} days after the start, weekends included.</div><div class="grid g2" style="margin-top:12px"><label class="f">Brand<select id="nbB">${ab.map(b=>`<option value="${esc(b.code)}">${esc(b.name)}</option>`).join('')}</select></label><label class="f">Month (batch number)<input type="number" min="1" id="nbN" value="${ab[0]?nextN(ab[0].code):1}"></label><label class="f">Start date<input type="date" id="nbS" value="${today()}"></label><label class="f">Number of concepts<input type="number" min="0" id="nbC" placeholder="e.g. 20"></label></div><div class="small" id="nbE" style="margin-top:8px"></div><div class="row" style="margin-top:14px"><div class="sp"></div><button class="btn" data-close>Cancel</button><button class="btn pri" id="nbGo">Save batch</button></div>`,()=>{
+    const upd=()=>{const c=$('#nbB').value,n=+$('#nbN').value,s0=$('#nbS').value;$('#nbE').innerHTML=s0?`<b>${esc(c+n)}</b> runs ${esc(nice(s0))} to <b>${esc(nice(addDays(s0,batchLen())))}</b>${D.projects[c+n]?' · this batch exists already, saving updates its dates':''}`:''};
+    $('#nbB').onchange=()=>{$('#nbN').value=nextN($('#nbB').value);upd()};['nbN','nbS'].forEach(x=>$('#'+x).oninput=upd);upd();
+    $('#nbGo').onclick=()=>{const code=$('#nbB').value,n=+$('#nbN').value,st=$('#nbS').value,c=$('#nbC').value;if(!code||!n||!st){toast('Pick a brand, month and start date','err');return}
+      const id2=code+n,ex=D.projects[id2]||{};
+      put('projects',id2,{color:ex.color||brandCol(code),created:ex.created||today(),name:ex.name||brandName(code)+' batch '+n,targets:{},...ex,code,batch:n,month:'Month '+n,start:st,end:addDays(st,batchLen()),size:c!==''?+c:(ex.size??null),archived:false,halfSent:ex.start===st?ex.halfSent||null:null});
+      toast(`${id2}: ${nice(st)} to ${nice(addDays(st,batchLen()))}`);closeModal();UI.tab.bb='running';render()}})}
 /* ---------- timeline ---------- */
 PAGES.timeline=function(){
   if(!isAdmin())return '<div class="empty">Admins only.</div>';
@@ -1890,7 +1958,7 @@ function cpBatches(tabs){
     after.push(()=>bpFill());}
   const list=projects().filter(p=>!p.archived&&(p.start||Object.values(p.targets||{}).some(v=>+v))).sort((a,b)=>(b.start||'').localeCompare(a.start||'')||a.id.localeCompare(b.id));
   if(!list.length)h+='<div class="empty card sec">No batches set up yet. Set one up above.</div>';
-  list.forEach(p=>{const st=batchStatsFull(p);const end=p.start?addDays(p.start,27):'';const open=UI.bOpen===p.id;
+  list.forEach(p=>{const st=batchStatsFull(p);const end=p.start?addDays(p.start,batchLen()):'';const open=UI.bOpen===p.id;
     const pct=v=>st.t?Math.min(100,v/st.t*100):0;
     h+=`<div class="card sec"><div class="row"><span class="bp" style="background:${brandCol(p.code)}">${esc(brandName(p.code))}</span><h3>${esc(p.id)} · Month ${esc(p.batch)}</h3><span class="small muted">${p.start?esc(nice(p.start))+' to '+esc(nice(end)):'No dates yet'}</span><div class="sp"></div>${ed?`<button class="btn sm" data-bedit="${esc(p.id)}">Edit</button><button class="btn sm ${open?'':'lime'}" data-bopen="${esc(p.id)}">${open?'Close':'Plan the weeks'}</button>`:''}</div>
       <div style="display:flex;height:12px;border-radius:6px;overflow:hidden;background:var(--soft);margin-top:10px"><i style="width:${pct(st.made)}%;background:${brandCol(p.code)}"></i><i style="width:${pct(st.plan)}%;background:repeating-linear-gradient(45deg,${brandCol(p.code)},${brandCol(p.code)} 4px,transparent 4px,transparent 8px)"></i></div>
@@ -1909,12 +1977,12 @@ function batchSplit(p,st){
   return h;
 }
 window.bpFill=function(keepN){const b=$('#bpB'),n=$('#bpN'),s=$('#bpS');if(!b)return;if(!keepN)n.value=b.selectedOptions[0]?.dataset.next||1;const code=b.value,id=code+n.value;const ex=D.projects[id];
-  if(!keepN&&ex?.start)s.value=ex.start;$('#bpE').value=s.value?nice(addDays(s.value,27)):'';
+  if(!keepN&&ex?.start)s.value=ex.start;$('#bpE').value=s.value?nice(addDays(s.value,batchLen())):'';
   document.querySelectorAll('[data-bpt]').forEach(i=>{if(!keepN||!i.dataset.touched)i.value=ex?.targets?.[i.dataset.bpt]||''});
   $('#bpName').textContent=`${id} = Month ${n.value}${ex?' (already set up: saving updates it)':' (new)'}`;};
 /* ---------- events ---------- */
 document.addEventListener('click',e=>{
-  const el=e.target.closest('[data-reveal],[data-copy],[data-expand],[data-guide],[data-ppsave],[data-rename],[data-flag],[data-addun],[data-go],[data-task],[data-act],[data-view],[data-ins],[data-cr],[data-close],[data-wk],[data-pview],[data-cpm],[data-tlist],[data-aq],[data-aqother],[data-pipe],[data-twoff],[data-bopen],[data-bedit],[data-bsave],[data-sw],[data-cal],[data-sort],[data-srt],[data-person],[data-paydet],[data-paymark],[data-invpaid],[data-uploaded],[data-capprove],[data-cchanges],[data-linkok],[data-linkno],[data-lvok],[data-lvno],[data-lvdel],[data-editm],[data-addasg],[data-delasg],[data-mkc],[data-subdel],[data-brdel],[data-tldel],[data-wiadd],[data-widel],[data-wireset]');
+  const el=e.target.closest('[data-reveal],[data-copy],[data-expand],[data-guide],[data-ppsave],[data-rename],[data-flag],[data-addun],[data-go],[data-task],[data-act],[data-view],[data-ins],[data-cr],[data-close],[data-wk],[data-pview],[data-cpm],[data-tlist],[data-aq],[data-aqother],[data-pipe],[data-twoff],[data-bopen],[data-bedit],[data-bsave],[data-sw],[data-cal],[data-sort],[data-srt],[data-person],[data-paydet],[data-paymark],[data-invpaid],[data-uploaded],[data-capprove],[data-cchanges],[data-linkok],[data-linkno],[data-lvok],[data-lvno],[data-lvdel],[data-editm],[data-addasg],[data-delasg],[data-mkc],[data-subdel],[data-brdel],[data-tldel],[data-wiadd],[data-widel],[data-wireset],[data-bnew],[data-bbtab]');
   if(e.target.id==='mbg'){closeModal();return}
   const id=e.target.id;
   if(id==='themeBtn'){const d=document.documentElement.classList.toggle('dark');lsSet('wads.dark',d);render();return}
@@ -1936,6 +2004,11 @@ document.addEventListener('click',e=>{
   if(id==='loginsSave'){const v=$('#loginsUrl').value.trim();if(!safeUrl(v)){toast('Use a full https:// link','err');return}saveSettings({loginsUrl:v});toast('Logins link saved');return}
   if(id==='showGuide'){lsSet('wads.guide.'+(myUid||'x'),false);go(isAdmin()?'dashboard':'home');return}
   if(id==='syncBtn'||id==='syncBtn2'){syncNotion();return}
+  if(id==='baSave'){saveSettings({batchAlerts:{on:$('#baOn').checked,tag:$('#baTag').value.trim().replace(/[<@>]/g,''),name:$('#baName').value.trim()||'Jonah'}});toast('Halfway alert saved');return}
+  if(id==='baTest'){const r=batchRowsFor().find(x=>x.i.start)||{p:{code:brands()[0]?.code||'XX',batch:1},i:{day:17,len:batchLen(),end:addDays(today(),15),del:6,base:20,delPc:30}};
+    if(LOCAL){toast(halfwayText(r.p,r.i,1));return}
+    saveSettings({batchAlerts:{on:$('#baOn').checked,tag:$('#baTag').value.trim().replace(/[<@>]/g,''),name:$('#baName').value.trim()||'Jonah'}});
+    api('/api/slack',{text:halfwayText(r.p,r.i,1),channel:'brands'}).then(()=>toast('Test sent to Slack')).catch(e=>toast('Slack: '+mcpErr(e,'Slack'),'err'));return}
   if(id==='slSave'){const tg={};document.querySelectorAll('[data-sltg]').forEach(c=>tg[c.dataset.sltg]=c.checked);saveSettings({slack:{main:$('#slMain').value.trim(),ops:$('#slOps').value.trim(),toggles:tg}});toast('Slack settings saved');return}
   if(id==='slTest'){slack('test','WADs Workspace test message ✅').then(()=>toast('Test message sent (check the channel)'));return}
   if(id==='slDigest'){slack('test',digestText()).then(()=>toast('Digest posted'));return}
@@ -1945,8 +2018,8 @@ document.addEventListener('click',e=>{
   if(id==='tlSave'){saveSettings({tools:collectTable('tl').filter(x=>x.name)});toast('Tools saved');return}
   if(id==='bpSave'){const code=$('#bpB').value,n=+$('#bpN').value,st=$('#bpS').value;if(!code||!n||!st){toast('Pick a brand, batch number and start date','err');return}
     const id2=code+n,ex=D.projects[id2]||{};const tg={};document.querySelectorAll('[data-bpt]').forEach(i=>{if(+i.value)tg[i.dataset.bpt]=+i.value});
-    put('projects',id2,{color:ex.color||brandCol(code),created:ex.created||today(),name:ex.name||brandName(code)+' batch '+n,...ex,code,batch:n,month:'Month '+n,start:st,end:addDays(st,27),targets:tg,archived:false});
-    toast(`${id2} saved (Month ${n}, ${nice(st)} to ${nice(addDays(st,27))})`);UI.bOpen=id2;return}
+    put('projects',id2,{color:ex.color||brandCol(code),created:ex.created||today(),name:ex.name||brandName(code)+' batch '+n,...ex,code,batch:n,month:'Month '+n,start:st,end:addDays(st,batchLen()),targets:tg,archived:false});
+    toast(`${id2} saved (Month ${n}, ${nice(st)} to ${nice(addDays(st,batchLen()))})`);UI.bOpen=id2;return}
   if(id==='weekAll'){createWeekModal();return}
   if(id==='copyWeek'){const prev=addDays(UI.week,-7);Object.entries(D.plans).filter(([k])=>k.startsWith(prev+'_')).forEach(([k,v])=>{const nk=UI.week+'_'+k.split('_')[1];if(!D.plans[nk])put('plans',nk,{assignments:(v.assignments||[]).map(a=>({...a,id:uid()}))})});toast('Copied last week\'s plan');return}
   if(id==='delTask'){const t=T(UI.task);if(t)confirmBox(`Delete ${t.title} from the app?${t.notionId?' A re-import brings it back from Notion.':''}`,()=>{del('tasks',t.id);UI.task=null;renderDrawer()},{ok:'Delete'});return}
@@ -1966,6 +2039,8 @@ document.addEventListener('click',e=>{
   if(ds.ins){UI.tab.ins=ds.ins;render();return}
   if(ds.cr){UI.tab.cr=ds.cr;render();return}
   if(ds.tlist){listModal(ds.tlist);return}
+  if(ds.bnew){newBatchModal();return}
+  if(ds.bbtab){UI.tab.bb=ds.bbtab;render();return}
   if(ds.wiadd){const v=UI.wi;v.hires.push({n:1,cap:v.hires[0]?.cap||thr().newCap||4,start:addDays(v.hires[v.hires.length-1]?.start||monday(today()),28)});wiSave();return}
   if(ds.widel){UI.wi.hires.splice(+ds.widel,1);wiSave();return}
   if(ds.wireset){UI.wi=null;lsSet('wads.whatif',null);render();return}
@@ -2023,6 +2098,8 @@ document.addEventListener('change',e=>{
   if(ds.btg){saveSettings({brands:brands().map(b=>b.code===ds.btg?{...b,target:el.value===''?null:+el.value}:b)});toast(`${brandName(ds.btg)}: ${el.value||thr().target} concepts a week`);return}
   if(ds.curb){saveSettings({brands:brands().map(b=>b.code===ds.curb?{...b,current:el.value}:b)});return}
   if(ds.psize){patch('projects',ds.psize,{size:+el.value||null});return}
+  if(ds.bstart){const v=el.value;const p0=P(ds.bstart);patch('projects',ds.bstart,{start:v||null,end:v?addDays(v,batchLen()):null,...(p0&&p0.start!==v?{halfSent:null}:{})});if(v)toast(`${ds.bstart}: ends ${nice(addDays(v,batchLen()))}`);return}
+  if(ds.blen){const n=Math.max(7,Math.min(60,+el.value||32));saveSettings({thresholds:{...(settings().thresholds||{}),batchDays:n}});toast(`Batches now run ${n} days`);return}
   if(ds.wi){UI.wi[ds.wi]=el.type==='number'||ds.wi==='weeks'?(el.value===''?0:+el.value):el.value;wiSave();return}
   if(ds.wih){const [i,k]=ds.wih.split(':');UI.wi.hires[+i][k]=el.type==='number'?(el.value===''?0:+el.value):el.value;wiSave();return}
   if(ds.ecap){patch('members',ds.ecap,{capacity:el.value===''?null:+el.value});return}
