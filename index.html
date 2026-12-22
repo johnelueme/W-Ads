@@ -1184,8 +1184,9 @@ PAGES.batches=function(){
   <div class="hint" style="margin-top:8px">Member ID: in Slack, open Jonah's profile, press ⋮, then <b>Copy member ID</b>. Channel: add <b>SLACK_BRANDS_WEBHOOK_URL</b> in Vercel (a webhook for the channel you want) to post there; without it, alerts go to your main Slack webhook.${halfNow.length&&al.on?'':''}</div></div>`;
   return h;
 };
-function halfwayText(p,i,test){const al=settings().batchAlerts||{};const who=al.tag?`<@${al.tag}>`:(al.name||'Jonah');
-  return `${test?'[Test] ':''}:hourglass_flowing_sand: *${brandName(p.code)} · ${p.month||'Month '+p.batch}* is halfway: day ${i.day} of ${i.len}, ends ${nice(i.end)}. Delivered ${i.del}/${i.base||'?'} (${i.delPc}%). ${who} time to start the renewal conversation.`}
+function halfwayText(p,i,test){const al=settings().batchAlerts||{};const who=/^[UW][A-Z0-9]{6,}$/.test(al.tag||'')?`<@${al.tag}>`:'*'+(al.name||'Jonah')+'*';
+  const wd=d=>new Date(d+'T12:00:00Z').toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short',timeZone:'UTC'});
+  return `${test?'_Test message_\n':''}:hourglass_flowing_sand: *${brandName(p.code)} · ${p.month||'Month '+p.batch} is halfway*\n• Day ${i.day} of ${i.len}, ends *${wd(i.end)}*\n• Delivered *${i.del} of ${i.base||'?'}* concepts (${i.delPc}%)\n${who} time to start the renewal conversation.`}
 async function halfwayCheck(){
   if(LOCAL||!SESSION||!SB||!ready||!realMe())return;const al=settings().batchAlerts||{};if(!al.on)return;const t0=today();
   for(const {p,i} of batchRowsFor()){if(p.halfSent||!i.start||i.half>t0||i.end<t0||i.status==='Complete')continue;
@@ -2004,6 +2005,7 @@ document.addEventListener('click',e=>{
   if(id==='loginsSave'){const v=$('#loginsUrl').value.trim();if(!safeUrl(v)){toast('Use a full https:// link','err');return}saveSettings({loginsUrl:v});toast('Logins link saved');return}
   if(id==='showGuide'){lsSet('wads.guide.'+(myUid||'x'),false);go(isAdmin()?'dashboard':'home');return}
   if(id==='syncBtn'||id==='syncBtn2'){syncNotion();return}
+  if(id==='baSave'||id==='baTest'){const tg=$('#baTag').value.trim().replace(/[<@>]/g,'');if(tg&&!/^[UW][A-Z0-9]{6,}$/.test(tg)){toast('That is not a member ID. It should start with U (from Jonah\'s profile: ⋮, then Copy member ID). IDs starting with D or C are conversations.','err');return}}
   if(id==='baSave'){saveSettings({batchAlerts:{on:$('#baOn').checked,tag:$('#baTag').value.trim().replace(/[<@>]/g,''),name:$('#baName').value.trim()||'Jonah'}});toast('Halfway alert saved');return}
   if(id==='baTest'){const r=batchRowsFor().find(x=>x.i.start)||{p:{code:brands()[0]?.code||'XX',batch:1},i:{day:17,len:batchLen(),end:addDays(today(),15),del:6,base:20,delPc:30}};
     if(LOCAL){toast(halfwayText(r.p,r.i,1));return}
