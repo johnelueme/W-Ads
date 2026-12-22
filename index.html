@@ -344,9 +344,14 @@ let DB=null,USER=null,MCP=null,LOCAL=false,myUid=null,pageAdmin=false,ready=fals
 const UI={page:'home',param:'',view:lsGet('wads.view','board'),tab:{},task:null,previewAs:'',showEmpty:false,filters:{},week:monday(today()),scoreWeek:addDays(monday(today()),-7),payMonth:monthKey(today()),calMonth:today().slice(0,7),sort:{}};
 const chains={};
 function settings(){return D.meta.settings||{}}
-function brands(){const b=settings().brands;if(b&&b.length)return b;return DEF_BRANDS.map(([code,name])=>({code,name,tracker:'',clientPays:code==='GP',target:null}))}
-const BSTAT=['in progress','completed','inactive'];
-function brandStatus(b){return BSTAT.includes(b?.status)?b.status:(b?.active===false?'inactive':'in progress')}
+function brandsBase(){const b=settings().brands;if(b&&b.length)return b;return DEF_BRANDS.map(([code,name])=>({code,name,tracker:'',clientPays:code==='GP',target:null}))}
+// brands added automatically from Notion's All Brands (codes found in concept names) join the list
+function brands(){const base=brandsBase(),ns=D.sync?.brandstatus;if(!ns?.added?.length)return base;const have=new Set(base.map(b=>b.code));return [...base,...ns.added.filter(a=>!have.has(a.code)).map(a=>({code:a.code,name:a.name,tracker:'',clientPays:false,target:null,notionId:a.nid,auto:true}))]}
+const NSTAT={'in progress':'in progress','done':'completed','not started':'upcoming'};
+function notionBrand(b){return D.sync?.brandstatus?.byCode?.[b?.code]||null}
+const BSTAT=['in progress','upcoming','completed','inactive'];
+function brandStatus(b){const n=notionBrand(b);if(n)return n.status;return BSTAT.includes(b?.status)?b.status:(b?.active===false?'inactive':'in progress')}
+const brandShown=b=>['in progress','upcoming'].includes(brandStatus(b));
 function brandOn(b){return brandStatus(b)==='in progress'}
 function brandTarget(b){return +b?.target||thr().target}
 function brandName(code){return brands().find(b=>b.code===code)?.name||code}
@@ -1154,7 +1159,7 @@ function batchInfo(p){const len=batchLen(),t0=today(),pt=tasks().filter(t=>t.pro
   else{status='On track';tone='green'}
   return {len,start,end,day:Math.min(day,len),timePc,delPc,base,del,scr,prod,edit,half,status,tone,size:st.size,inNotion:pt.length}}
 function batchRowsFor(){const t0=today();
-  return projects().filter(p=>!p.archived&&brandOn(brands().find(b=>b.code===p.code)||{}))
+  return projects().filter(p=>!p.archived&&brandShown(brands().find(b=>b.code===p.code)||{}))
     .filter(p=>p.start||currentBatch(p.code)?.id===p.id||tasks().some(t=>t.projectId===p.id&&!isDone(t)))
     .map(p=>({p,i:batchInfo(p)}))}
 PAGES.batches=function(){
@@ -1164,8 +1169,12 @@ PAGES.batches=function(){
   const tab=UI.tab.bb||'running',rows=(tab==='nodate'?nodate:tab==='ended'?ended:running).sort((a,b)=>(a.i.end||'9').localeCompare(b.i.end||'9')||a.p.id.localeCompare(b.p.id));
   const behind=running.filter(r=>r.i.status==='Behind').length,soon=running.filter(r=>/^Ends in/.test(r.i.status)).length,halfNow=running.filter(r=>r.i.half&&r.i.half<=t0&&r.i.status!=='Complete');
   const al=settings().batchAlerts||{};
+  const doneOpen=brands().filter(b=>brandStatus(b)==='completed'&&notionBrand(b)).map(b=>({b,n:tasks().filter(t=>P(t.projectId)?.code===b.code&&!isDone(t)&&t.status!=='Not started').length})).filter(x=>x.n);
+  const upc=brands().filter(b=>brandStatus(b)==='upcoming');
   let h=`<div class="row" style="align-items:flex-start"><div><h1>Brands &amp; batches</h1><div class="small muted" style="max-width:720px">Each brand's batch (Month) from the day it starts to the day it ends. Put in the <b>start date</b> and the <b>number of concepts</b>; the end date is worked out as ${len} days later, weekends included. Compare how much <b>time</b> has gone with how much is <b>delivered</b>.</div></div><div class="sp"></div><button class="btn pri" data-bnew="1">+ Start a new batch</button></div>`;
   h+=summ(`<b>${running.length} batch${running.length===1?'':'es'} running.</b>${behind?` <b>${behind} behind</b> (past halfway and delivery more than 25 points behind time).`:''}${soon?` ${soon} end${soon===1?'s':''} within 5 days.`:''}${nodate.length?` ${nodate.length} current batch${nodate.length===1?' has':'es have'} no start date yet.`:''}`,behind||soon?'warn':'');
+  if(doneOpen.length)h+=summ(`<b>Check these brands.</b> Marked Done in Notion but still have unfinished concepts, so they're hidden from Pipeline and targets: ${doneOpen.map(x=>`${esc(x.b.name)} (${x.n})`).join(', ')}.`,'warn');
+  if(upc.length)h+=`<div class="small muted sec">Upcoming (Not started in Notion): ${upc.map(b=>esc(b.name)).join(', ')}. Add their first batch with + Start a new batch.</div>`;
   h+=`<div class="row sec" style="gap:6px">${[['running','Running',running.length],['nodate','No start date',nodate.length],['ended','Ended',ended.length]].map(([k,l,n])=>`<span class="chip ${tab===k?'dark':''}" style="cursor:pointer;padding:6px 12px" data-bbtab="${k}">${l} · ${n}</span>`).join('')}<div class="sp"></div><span class="small muted">Batch length</span><input type="number" min="7" max="60" data-blen="1" value="${len}" style="width:64px"><span class="small muted">days</span></div>`;
   const bar=(pc,col,mark)=>`<div style="position:relative;height:8px;background:var(--soft);border-radius:4px;overflow:visible"><i style="display:block;height:100%;width:${pc}%;background:${col};border-radius:4px"></i>${mark?`<i style="position:absolute;left:50%;top:-3px;bottom:-3px;width:2px;background:var(--ink2);opacity:.35"></i>`:''}</div>`;
   const tc={green:'var(--green)',amber:'var(--amber)',red:'var(--red)',off:'var(--muted)'};
@@ -1193,7 +1202,7 @@ async function halfwayCheck(){
     const r=await SB.from('docs').insert({coll:'sync',id:'half-'+p.id+'-'+i.start,data:{by:myId(),at:nowISO()}});if(r.error)continue;
     try{await api('/api/slack',{text:halfwayText(p,i),channel:'brands'});patch('projects',p.id,{halfSent:t0})}catch(e){console.warn('halfway alert',e)}}
 }
-function newBatchModal(){const ab=brands().filter(brandOn);
+function newBatchModal(){const ab=brands().filter(brandShown);
   const nextN=code=>Math.max(0,...projects().filter(p=>p.code===code).map(p=>+p.batch||0))+1;
   modal(`<h2>Start a new batch</h2><div class="small muted">The end date is ${batchLen()} days after the start, weekends included.</div><div class="grid g2" style="margin-top:12px"><label class="f">Brand<select id="nbB">${ab.map(b=>`<option value="${esc(b.code)}">${esc(b.name)}</option>`).join('')}</select></label><label class="f">Month (batch number)<input type="number" min="1" id="nbN" value="${ab[0]?nextN(ab[0].code):1}"></label><label class="f">Start date<input type="date" id="nbS" value="${today()}"></label><label class="f">Number of concepts<input type="number" min="0" id="nbC" placeholder="e.g. 20"></label></div><div class="small" id="nbE" style="margin-top:8px"></div><div class="row" style="margin-top:14px"><div class="sp"></div><button class="btn" data-close>Cancel</button><button class="btn pri" id="nbGo">Save batch</button></div>`,()=>{
     const upd=()=>{const c=$('#nbB').value,n=+$('#nbN').value,s0=$('#nbS').value;$('#nbE').innerHTML=s0?`<b>${esc(c+n)}</b> runs ${esc(nice(s0))} to <b>${esc(nice(addDays(s0,batchLen())))}</b>${D.projects[c+n]?' · this batch exists already, saving updates its dates':''}`:''};
@@ -1492,7 +1501,7 @@ PAGES.integrations=function(){
   h+=`<div class="card sec"><h2>Slack</h2><div class="small muted">Messages post to the Slack channel connected through the incoming webhook (SLACK_WEBHOOK_URL in Vercel).</div><input type="hidden" id="slMain" value="${esc(sl.main||'')}"><input type="hidden" id="slOps" value="${esc(sl.ops||'')}">
   <div class="row" style="margin-top:10px">${[['leave','Leave requests and decisions'],['reassign','Need to reassign edit'],['payout','Payouts marked paid'],['digest','Daily digest (off: Make.com already covers check-ins and deliveries)']].map(([k,v])=>`<label class="small row"><input type="checkbox" data-sltg="${k}" ${tg[k]?'checked':''}> ${v}</label>`).join('')}</div>
   <div class="row" style="margin-top:10px"><button class="btn" id="slSave">Save Slack settings</button><button class="btn" id="slTest" ${MCP?'':'disabled'}>Send a test message</button><button class="btn" id="slDigest" ${MCP?'':'disabled'}>Post today's digest now</button></div></div>`;
-  h+=`<div class="card sec"><h2>Brands</h2><div class="small muted">Codes used in concept names (WAD_ZAP8_MUP1). Tracker links feed the upload queue.</div><div class="tw"><table style="margin-top:8px"><tr><th>Code</th><th>Name</th><th>Creative Tracker link</th><th>Weekly target</th><th>Client pays creators</th><th>Status</th><th></th></tr>${brands().map((b,i)=>`<tr><td><input data-br="${i}" data-k="code" value="${esc(b.code)}" style="width:70px" class="mono"></td><td><input data-br="${i}" data-k="name" value="${esc(b.name)}"></td><td><input data-br="${i}" data-k="tracker" value="${esc(b.tracker||'')}" placeholder="https://docs.google.com/…" style="width:280px"></td><td><input type="number" min="0" data-br="${i}" data-k="target" value="${esc(b.target??'')}" placeholder="${thr().target}" style="width:60px"></td><td><input type="checkbox" data-br="${i}" data-k="clientPays" ${b.clientPays?'checked':''}></td><td><select data-br="${i}" data-k="status">${BSTAT.map(x=>`<option value="${x}"${brandStatus(b)===x?' selected':''}>${x[0].toUpperCase()+x.slice(1)}</option>`).join('')}</select></td><td><button class="btn sm" data-brdel="${i}">×</button></td></tr>`).join('')}</table></div><div class="row" style="margin-top:8px"><button class="btn sm" id="brAdd">Add brand</button><button class="btn pri sm" id="brSave">Save brands</button></div></div>`;
+  h+=`<div class="card sec"><h2>Brands</h2><div class="small muted">Codes used in concept names (WAD_ZAP8_MUP1). Tracker links feed the upload queue. <b>Status comes from the Status column in Notion's All Brands</b> on every sync: In progress = active, Not started = upcoming (shown on Brands &amp; batches, not counted in targets), Done = completed. To change it, change it in Notion and sync.</div>${(D.sync?.brandstatus?.needCode||[]).map(x=>`<div class="row" style="margin-top:8px;gap:8px;background:var(--amberBg,#fff6e0);padding:8px 10px;border-radius:8px"><span class="small"><b>${esc(x.name)}</b> is ${esc(x.notion||'in Notion')} in Notion but has no concepts yet, so the app can't tell its code.</span><input data-ncode="${esc(x.nid)}" data-nname="${esc(x.name)}" placeholder="Code, e.g. CEL" style="width:110px" class="mono"><button class="btn sm pri" data-naddcode="${esc(x.nid)}">Add brand</button></div>`).join('')}<div class="tw"><table style="margin-top:8px"><tr><th>Code</th><th>Name</th><th>Creative Tracker link</th><th>Weekly target</th><th>Client pays creators</th><th>Status (from Notion)</th><th></th></tr>${brands().map((b,i)=>`<tr><td><input data-br="${i}" data-k="code" value="${esc(b.code)}" style="width:70px" class="mono"></td><td><input data-br="${i}" data-k="name" value="${esc(b.name)}"></td><td><input data-br="${i}" data-k="tracker" value="${esc(b.tracker||'')}" placeholder="https://docs.google.com/…" style="width:280px"></td><td><input type="number" min="0" data-br="${i}" data-k="target" value="${esc(b.target??'')}" placeholder="${thr().target}" style="width:60px"></td><td><input type="checkbox" data-br="${i}" data-k="clientPays" ${b.clientPays?'checked':''}></td><td>${(()=>{const n=notionBrand(b),st=brandStatus(b),col={'in progress':'var(--green)','upcoming':'var(--blue,#3b82f6)','completed':'var(--muted)','inactive':'var(--muted)'}[st];return n?`<span class="chip" style="color:${col};font-weight:600">${esc(st[0].toUpperCase()+st.slice(1))}</span><div class="small muted">Notion: ${esc(n.notion)}</div>`:`<span class="chip">${esc(st[0].toUpperCase()+st.slice(1))}</span><div class="small" style="color:var(--amber)">Not linked to a Notion brand</div>`})()}${b.auto?'<div class="small muted">Added from Notion</div>':''}</td><td><button class="btn sm" data-brdel="${i}">×</button></td></tr>`).join('')}</table></div><div class="row" style="margin-top:8px"><button class="btn sm" id="brAdd">Add brand</button><button class="btn pri sm" id="brSave">Save brands</button></div></div>`;
   h+=`<div class="card sec"><h2>Tools</h2><div class="tw"><table style="margin-top:8px"><tr><th>Name</th><th>Owner</th><th>Description</th><th>Link</th><th></th></tr>${tools().map((t,i)=>`<tr><td><input data-tl="${i}" data-k="name" value="${esc(t.name)}"></td><td><input data-tl="${i}" data-k="owner" value="${esc(t.owner||'')}" style="width:90px"></td><td><input data-tl="${i}" data-k="desc" value="${esc(t.desc||'')}"></td><td><input data-tl="${i}" data-k="url" value="${esc(t.url||'')}" style="width:240px"></td><td><button class="btn sm" data-tldel="${i}">×</button></td></tr>`).join('')}</table></div><div class="row" style="margin-top:8px"><button class="btn sm" id="tlAdd">Add tool</button><button class="btn pri sm" id="tlSave">Save tools</button></div></div>`;
   return h;
 };
@@ -1557,9 +1566,21 @@ async function syncNotion(){
     const writes=[];const unknown=new Set(),bad=[];let curRow=null;
     cr.forEach(c=>{const id='c'+pid32(c.url);const o={name:c.Creator||'Unnamed',email:c.Email||'',stage:c.Stage||'',rate:c.Rate??null,country:c.Country||'',platform:c.Platform||'',portfolio:c.Portfolio||'',brands:jarr(c['Good fit for']).map(u=>brandById[pid32(u)]).filter(Boolean),notionUrl:c.url};const old=D.creators[id];if(!old||JSON.stringify(old)!==JSON.stringify(o))writes.push(['creators',id,o])});
     const codes=brands().map(b=>b.code).sort((a,b)=>b.length-a.length);
-    {const bm={...(D.sync.brands?.map||{})};rows.forEach(r=>{const pn=parseName(String(r.Concept||'').trim());const b0=jarr(r.Brands)[0];if(pn&&b0){let c=pn.code;if(!codes.includes(c)){const c2=codes.find(x=>c.startsWith(x));if(c2)c=c2}if(!bm[c])bm[c]=pid32(b0)}});
-     brands().forEach(b=>{if(!bm[b.code]){const hit=br.find(x=>String(x['Brand Name']||'').toLowerCase().replace(/[^a-z]/g,'').startsWith(b.name.toLowerCase().replace(/[^a-z]/g,'').slice(0,5)));if(hit)bm[b.code]=pid32(hit.url)}});
-     writes.push(['sync','brands',{map:bm,at:nowISO()}])}
+    {const bm={};rows.forEach(r=>{const pn=parseName(String(r.Concept||'').trim());const b0=jarr(r.Brands)[0];if(pn&&b0){let c=pn.code;if(!codes.includes(c)){const c2=codes.find(x=>c.startsWith(x));if(c2)c=c2}if(!bm[c])bm[c]=pid32(b0)}});
+     const nrm=x=>String(x||'').toLowerCase().replace(/[^a-z0-9]/g,'');
+     brandsBase().forEach(b=>{if(b.notionId)bm[b.code]=b.notionId});
+     brandsBase().forEach(b=>{if(bm[b.code])return;const ex=br.filter(x=>nrm(x['Brand Name'])===nrm(b.name));const sw=ex.length?ex:br.filter(x=>nrm(x['Brand Name']).startsWith(nrm(b.name))||nrm(b.name).startsWith(nrm(x['Brand Name'])));if(sw.length===1)bm[b.code]=pid32(sw[0].url)});
+     writes.push(['sync','brands',{map:bm,at:nowISO()}]);
+     // brand status from Notion All Brands (Notion is the master)
+     const byCode={},added=[],needCode=[],appCodes=new Set(brandsBase().map(b=>b.code));
+     for(const x of br){const nid=pid32(x.url),name=String(x['Brand Name']||'').trim(),ns=String(x.Status||'').trim();if(!name)continue;
+       const status=NSTAT[ns.toLowerCase()]||'inactive';
+       const linked=brandsBase().filter(b=>b.notionId===nid).map(b=>b.code);
+       const fromMap=Object.entries(bm).filter(([c,v])=>v===nid).map(([c])=>c);
+       const cs=[...new Set([...linked,...fromMap])];
+       cs.forEach(c=>{byCode[c]={status,notion:ns||'(none)',name,nid}});
+       if(!cs.some(c=>appCodes.has(c))){const c0=cs[0];if(c0)added.push({code:c0,name,nid,status});else if(status!=='completed')needCode.push({nid,name,status,notion:ns})}}
+     writes.push(['sync','brandstatus',{byCode,added,needCode,at:nowISO()}])}
     let created=0,updated=0,same=0;const newProj={};
     for(const r of rows){
       const title=String(r.Concept||'').trim();if(!title)continue;
@@ -1983,7 +2004,7 @@ window.bpFill=function(keepN){const b=$('#bpB'),n=$('#bpN'),s=$('#bpS');if(!b)re
   $('#bpName').textContent=`${id} = Month ${n.value}${ex?' (already set up: saving updates it)':' (new)'}`;};
 /* ---------- events ---------- */
 document.addEventListener('click',e=>{
-  const el=e.target.closest('[data-reveal],[data-copy],[data-expand],[data-guide],[data-ppsave],[data-rename],[data-flag],[data-addun],[data-go],[data-task],[data-act],[data-view],[data-ins],[data-cr],[data-close],[data-wk],[data-pview],[data-cpm],[data-tlist],[data-aq],[data-aqother],[data-pipe],[data-twoff],[data-bopen],[data-bedit],[data-bsave],[data-sw],[data-cal],[data-sort],[data-srt],[data-person],[data-paydet],[data-paymark],[data-invpaid],[data-uploaded],[data-capprove],[data-cchanges],[data-linkok],[data-linkno],[data-lvok],[data-lvno],[data-lvdel],[data-editm],[data-addasg],[data-delasg],[data-mkc],[data-subdel],[data-brdel],[data-tldel],[data-wiadd],[data-widel],[data-wireset],[data-bnew],[data-bbtab]');
+  const el=e.target.closest('[data-reveal],[data-copy],[data-expand],[data-guide],[data-ppsave],[data-rename],[data-flag],[data-addun],[data-go],[data-task],[data-act],[data-view],[data-ins],[data-cr],[data-close],[data-wk],[data-pview],[data-cpm],[data-tlist],[data-aq],[data-aqother],[data-pipe],[data-twoff],[data-bopen],[data-bedit],[data-bsave],[data-sw],[data-cal],[data-sort],[data-srt],[data-person],[data-paydet],[data-paymark],[data-invpaid],[data-uploaded],[data-capprove],[data-cchanges],[data-linkok],[data-linkno],[data-lvok],[data-lvno],[data-lvdel],[data-editm],[data-addasg],[data-delasg],[data-mkc],[data-subdel],[data-brdel],[data-tldel],[data-wiadd],[data-widel],[data-wireset],[data-bnew],[data-bbtab],[data-naddcode]');
   if(e.target.id==='mbg'){closeModal();return}
   const id=e.target.id;
   if(id==='themeBtn'){const d=document.documentElement.classList.toggle('dark');lsSet('wads.dark',d);render();return}
@@ -2015,7 +2036,7 @@ document.addEventListener('click',e=>{
   if(id==='slTest'){slack('test','WADs Workspace test message ✅').then(()=>toast('Test message sent (check the channel)'));return}
   if(id==='slDigest'){slack('test',digestText()).then(()=>toast('Digest posted'));return}
   if(id==='brAdd'){const b=collectTable('br');b.push({code:'',name:'',tracker:'',target:null,clientPays:false,status:'in progress'});saveSettings({brands:b});return}
-  if(id==='brSave'){const cur=brands();const b=collectTable('br').filter(x=>x.code).map(x=>({...(cur.find(c=>c.code===x.code)||{}),...x}));b.forEach(x=>x.code=x.code.toUpperCase());b.forEach(x=>{x.status=BSTAT.includes(x.status)?x.status:brandStatus(x);x.active=x.status==='in progress'});saveSettings({brands:b});toast('Brands saved');return}
+  if(id==='brSave'){const cur=brands();const b=collectTable('br').filter(x=>x.code).map(x=>({...(cur.find(c=>c.code===x.code)||{}),...x}));b.forEach(x=>x.code=x.code.toUpperCase());b.forEach(x=>{delete x.auto;x.status=brandStatus(x);x.active=x.status==='in progress'});saveSettings({brands:b});toast('Brands saved');return}
   if(id==='tlAdd'){const t=collectTable('tl');t.push({name:'New tool',owner:'',desc:'',url:''});saveSettings({tools:t});return}
   if(id==='tlSave'){saveSettings({tools:collectTable('tl').filter(x=>x.name)});toast('Tools saved');return}
   if(id==='bpSave'){const code=$('#bpB').value,n=+$('#bpN').value,st=$('#bpS').value;if(!code||!n||!st){toast('Pick a brand, batch number and start date','err');return}
@@ -2042,6 +2063,11 @@ document.addEventListener('click',e=>{
   if(ds.cr){UI.tab.cr=ds.cr;render();return}
   if(ds.tlist){listModal(ds.tlist);return}
   if(ds.bnew){newBatchModal();return}
+  if(ds.naddcode){const inp=document.querySelector(`[data-ncode="${ds.naddcode}"]`);const code=(inp?.value||'').trim().toUpperCase();if(!/^[A-Z]{2,6}$/.test(code)){toast('Type the 2 to 6 letter code used in concept names','err');return}
+    if(brands().some(b=>b.code===code)){toast(code+' is already used by another brand','err');return}
+    const list=brandsBase().slice();list.push({code,name:inp.dataset.nname,tracker:'',clientPays:false,target:null,notionId:ds.naddcode});saveSettings({brands:list});
+    const bs=D.sync.brandstatus;if(bs){const nc=(bs.needCode||[]).find(x=>x.nid===ds.naddcode)||{};bs.needCode=(bs.needCode||[]).filter(x=>x.nid!==ds.naddcode);bs.byCode={...(bs.byCode||{}),[code]:{status:nc.status||'in progress',notion:nc.notion||'(sync to refresh)',name:inp.dataset.nname,nid:ds.naddcode}}}
+    toast(code+' added. Sync Notion to pull its status.');render();return}
   if(ds.bbtab){UI.tab.bb=ds.bbtab;render();return}
   if(ds.wiadd){const v=UI.wi;v.hires.push({n:1,cap:v.hires[0]?.cap||thr().newCap||4,start:addDays(v.hires[v.hires.length-1]?.start||monday(today()),28)});wiSave();return}
   if(ds.widel){UI.wi.hires.splice(+ds.widel,1);wiSave();return}
