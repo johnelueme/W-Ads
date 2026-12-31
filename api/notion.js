@@ -219,6 +219,21 @@ module.exports = async (req, res) => {
       const pg = await notion('/pages/' + String(b.page).replace(/-/g, ''), 'PATCH', { properties: pr });
       return res.json({ ok: true, lastEdited: pg.last_edited_time });
     }
+    if (b.action === 'paid') {
+      // Editor payouts: tick Editor Paid on the concepts an admin just paid. Only ever sets it to ticked; nothing else changes.
+      if (!who.admin) return res.status(403).json({ code: 'forbidden', error: 'Only admins can mark editor pay as paid.' });
+      const ids = (Array.isArray(b.pages) ? b.pages : []).map(v => String(v || '').replace(/-/g, '')).filter(v => /^[0-9a-f]{32}$/i.test(v)).slice(0, 50);
+      if (!ids.length) return res.status(400).json({ error: 'No concepts to mark' });
+      const ds = await notion('/data_sources/' + DS.tasks);
+      const col = Object.entries(ds.properties || {}).find(([n, p]) => norm(n) === 'editor paid' && p.type === 'checkbox');
+      if (!col) return res.status(409).json({ code: 'restricted', error: "The app can't see the Editor Paid checkbox. In Notion, remove the access restriction on that column for the integration, then try again." });
+      const done = [], failed = [];
+      for (const id of ids) {
+        try { await notion('/pages/' + id, 'PATCH', { properties: { [col[0]]: { checkbox: true } } }); done.push(id); }
+        catch (e) { failed.push({ id, error: e.code === 'restricted_resource' || e.status === 403 ? 'No permission to edit this concept' : (e.message || 'Failed') }); }
+      }
+      return res.json({ ok: !failed.length, done, failed });
+    }
     if (part === 'users') {
       const q = new URLSearchParams({ page_size: '100' });
       if (cursor) q.set('start_cursor', cursor);
