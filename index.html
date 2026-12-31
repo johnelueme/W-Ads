@@ -254,7 +254,7 @@ const HELP={
  'Delivered last 4 weeks':'Video concepts this editor delivered in the 4 weeks before this one.',
  'Name in Notion':'How this person is named in Notion, used to match their concepts.',
  'Pay plan':'How this editor is paid: a set amount per concept, or a fixed monthly retainer.',
- 'Still owed':'Amount for the month minus anything already marked as paid.',
+ 'Still owed':'Amount for the month minus anything already marked as paid. Concepts waiting in Payment checks (needs review) are not included until you decide.',
  'Concepts in batch':'How many video concepts this batch should have in total.',
  'Not yet in Notion':'Concepts the batch should have that don\'t exist in Notion yet.',
  'Remaining':'Concepts in the batch that still need delivering.',
@@ -291,7 +291,7 @@ const PRIOS=['urgent','high','normal','low'];
 const DEF_BRANDS=[['ZAP','Zapply'],['OM','Omni'],['AL','Alua'],['BB','Bloom and Bond'],['BL','Bloom'],['CEL','Cellu'],['FC','Fluff Co'],['GP','Gympro'],['MAN','Man Up'],['ME','Mothers Earth'],['TB','TryBloomin']];
 const DS={tasks:'collection://29130c7c-b759-810c-b761-000bf1799f7a',brands:'collection://29130c7c-b759-806d-a019-000bf34e2f7c',creators:'collection://57d053a8-b0d2-4f27-828c-24d8f26df13b'};
 const UAE_HOL=['2026-01-01','2026-03-19','2026-03-20','2026-03-21','2026-05-26','2026-05-27','2026-05-28','2026-05-29','2026-06-16','2026-08-25','2026-12-01','2026-12-02','2026-12-03','2027-01-01'];
-const COLLS=['vault','members','projects','tasks','creators','leave','notifs','plans','weeks','linkreqs','invoices','payouts','meta','sync'];
+const COLLS=['vault','members','projects','tasks','creators','leave','notifs','plans','weeks','linkreqs','invoices','payouts','meta','sync','payhist','paycheck'];
 const STAGE={'Not started':'Scripting','Scripting':'Scripting','Script in review':'Scripting','Script Needs Revision':'Scripting','Assign to creators':'Creators / footage','Tracking creators':'Creators / footage','Footage in Review':'Creators / footage','Ready to edit':'Ready to edit','Need to reassign edit':'Ready to edit','Editing':'Editing','Video In Review':'In review','Video Needs Revision':'In revision','Ready to upload':'Ready to upload','Delivered':'Delivered'};
 const STAGES=['Scripting','Creators / footage','Ready to edit','Editing','In review','In revision','Ready to upload'];
 const STAGE_COL={'Scripting':'#9C6ADE','Creators / footage':'#A47148','Ready to edit':'#E0B000','Editing':'#3B82F6','In review':'#D6336C','In revision':'#F08C00','Ready to upload':'#2F9E44'};
@@ -1429,28 +1429,195 @@ PAGES.creators=function(){
   }
   return h;
 };
+/* ---------- payment checks (admins only; Notion stays read-only) ---------- */
+// Dates are compared in Dubai time.
+function dubaiDay(v){if(!v)return '';if(!String(v).includes('T'))return String(v).slice(0,10);const d=new Date(v);return isNaN(d)?'':d.toLocaleDateString('en-CA',{timeZone:'Asia/Dubai'})}
+// Checked by hand against Notion's version history on 31 Dec 2026. These decide the flags for these three concepts.
+const PAY_KNOWN={
+  '42930c7cb7598053a36ad65d304536bd':{title:'WAD_GP3_MUP10',flags:['copied'],evidence:'Known case (checked in Notion version history on 31 Dec 2026): created 1 Dec with Editor Paid already ticked; really delivered 9 Dec.'},
+  '42930c7cb759809496b4cbcce5c19865':{title:'WAD_GP3_MUP15',flags:['copied'],evidence:'Known case (checked in Notion version history on 31 Dec 2026): created 1 Dec with Editor Paid already ticked; really delivered 10 Dec.'},
+  '42930c7cb759809ab126e6b671d4a329':{title:'WAD_GP3_MUP13',flags:['wrongdate'],evidence:'Known case (checked in Notion version history on 31 Dec 2026): created 1 Dec already ticked; really delivered 4 Dec but Notion said 30 Nov; Editor Paid unticked on 31 Dec.'}
+};
+const PAYFLAG={copied:{label:'Copied tick',col:'var(--red)'},wrongdate:{label:'Wrong delivery date',col:'var(--amber)'},check:{label:'Check payment',col:'var(--blue,#3b82f6)'}};
+function payKnown(t){return PAY_KNOWN[t.notionId]||Object.values(PAY_KNOWN).find(k=>k.title===t.title)||null}
+// Evidence from the concept itself and the app's first sighting of it. f: concept fields; first: first-seen record; since: when tracking started.
+function payEvidence(f,first,since){
+  const cd=dubaiDay(f.createdAt)||f.created||'',del=dubaiDay(f.delivered)||'';const out={};
+  const wrong=!!(del&&cd&&del<cd);
+  if(f.editorPaid){
+    if(wrong)out.copied=`Editor Paid is ticked and Date Delivered (${nice(del)}) is before the page was created (${nice(cd)}), so both were probably copied from another concept.`;
+    else if(!del)out.copied='Editor Paid is ticked but Date Delivered is empty, so the tick was probably copied from another concept.';
+    else if(first&&!first.preexisting&&since&&f.createdAt&&f.createdAt>since&&first.editorPaid&&(first.status!=='Delivered'||!first.delivered||dubaiDay(first.delivered)<cd))
+      out.copied=`Editor Paid was already ticked when the app first saw this concept (${nice(isoDay(first.at))}), before its first real delivery.`;
+  }
+  if(wrong)out.wrongdate=`Date Delivered (${nice(del)}) is before the page was created (${nice(cd)}). Payouts go by this date, so it may count in the wrong month.`;
+  return out;
+}
+// Every concept a recorded payment covered: taskId -> {mk, mid, date, advance}
+function payRecords(){const out={};Object.entries(D.payouts||{}).forEach(([mk,v])=>Object.entries(v?.paid||{}).forEach(([mid,p])=>(p?.items||[]).forEach(it=>{(it.concepts||[]).forEach(id=>out[id]={mk,mid,date:it.date,advance:false});(it.advance||[]).forEach(id=>out[id]={mk,mid,date:it.date,advance:true})})));return out}
+function payoutCovers(t){if(payRecords()[t.id])return true;const mk=monthKey(deliveredOn(t));const p=mk&&t.editor?D.payouts?.[mk]?.paid?.[t.editor]:null;return !!(p&&!p.items)}
+// Work on an editor's dashboard that can be paid before delivery. Ready to edit is listed but left out unless ticked.
+const PAY_OPEN_ST=['Ready to edit','Editing','Video In Review','Video Needs Revision','Ready to upload'];
+// All flags on a concept, for admins. Each: {type, reason}.
+function payFlags(t){
+  if(!isAdmin()||!t.notionId)return [];
+  const k=payKnown(t);if(k)return k.flags.map(type=>({type,reason:k.evidence,known:true}));
+  const H=D.payhist||{},nid=t.notionId,ev=payEvidence(t,H[nid+':first'],D.sync?.paytrack?.since),out=[];
+  if(payRecords()[t.id]){delete ev.copied;if(ev.wrongdate)out.push({type:'wrongdate',reason:ev.wrongdate});return out}
+  const kept=type=>H[nid+':flag:'+type];
+  if(ev.copied)out.push({type:'copied',reason:ev.copied});
+  else if(kept('copied'))out.push({type:'copied',reason:kept('copied').reason+` (recorded ${nice(isoDay(kept('copied').at))}; Notion has changed since)`});
+  if(ev.wrongdate)out.push({type:'wrongdate',reason:ev.wrongdate});
+  else if(kept('wrongdate'))out.push({type:'wrongdate',reason:kept('wrongdate').reason+` (recorded ${nice(isoDay(kept('wrongdate').at))}; the date has been changed since)`});
+  if(t.editorPaid&&!out.some(x=>x.type==='copied')&&!t.paymentBatch&&!payoutCovers(t)){const mk=monthKey(deliveredOn(t));
+    out.push({type:'check',reason:`Editor Paid is ticked, but there's no Payment Batch and no payout recorded in the app for ${mName(t.editor)||'this editor'}${mk?' for '+monthName(mk):''}. It may be a real payment, so confirm.`})}
+  return out;
+}
+function payDecision(t){return t.notionId?D.paycheck?.[t.notionId]||null:null}
+// 'review' until an admin decides; then 'notpaid' (owed if delivered) or 'reallypaid' (not owed). 'ok' if not flagged.
+function payState(t){const d=payDecision(t);if(d)return d.decision;return payFlags(t).length?'review':'ok'}
+let payKnownSeeded=false;
+function seedKnownCases(){if(payKnownSeeded||!isAdmin())return;payKnownSeeded=true;
+  const rows=Object.entries(PAY_KNOWN).map(([nid,k])=>({coll:'payhist',id:nid+':flag:known',data:{at:nowISO(),title:k.title,flags:k.flags,reason:k.evidence}}));
+  rows.forEach(r=>{if(!D.payhist[r.id])D.payhist[r.id]=r.data});
+  if(!LOCAL&&SB)SB.from('docs').upsert(rows,{onConflict:'coll,id',ignoreDuplicates:true}).then(r=>{if(r.error)console.warn('known cases',r.error.message)});else saveLocal()}
+// Sync history: insert-only records (first sighting, Editor Paid changes, flags seen). Existing ones are never overwritten.
+async function payHistSave(list){if(!list.length)return;
+  list.forEach(x=>{if(!D.payhist[x.id])D.payhist[x.id]=x.data});
+  if(LOCAL){saveLocal();return}
+  for(let i=0;i<list.length;i+=200){const r=await SB.from('docs').upsert(list.slice(i,i+200).map(x=>({coll:'payhist',id:x.id,data:x.data})),{onConflict:'coll,id',ignoreDuplicates:true});if(r.error){console.warn('payhist',r.error.message);break}}}
+// Tick Editor Paid in Notion (admins). Returns {done, failed}.
+async function tickEditorPaid(list){
+  const ts=list.filter(t=>t.notionId&&!t.editorPaid);if(!ts.length){toast('Nothing to tick in Notion');return {done:0,failed:0}}
+  let done=0,failed=[];
+  if(LOCAL){ts.forEach(t=>patch('tasks',t.id,{editorPaid:true}));toast(`Preview: ${ts.length} ticked (Notion isn't touched in preview).`);return {done:ts.length,failed:0}}
+  toast(`Ticking Editor Paid in Notion on ${ts.length} concept${ts.length===1?'':'s'}…`);
+  for(let i=0;i<ts.length;i+=50){const chunk=ts.slice(i,i+50);
+    try{const j=await api('/api/notion',{action:'paid',pages:chunk.map(t=>t.notionId)});const ok=new Set(j.done||[]);
+      chunk.forEach(t=>{if(ok.has(t.notionId))patch('tasks',t.id,{editorPaid:true});});done+=ok.size;failed.push(...(j.failed||[]).map(f=>({...f,title:(chunk.find(t=>t.notionId===f.id)||{}).title})))}
+    catch(e){failed.push(...chunk.map(t=>({id:t.notionId,title:t.title,error:e.message||'Failed'})));if(e.code==='restricted'){toast(e.message,'err');break}}}
+  if(failed.length)toast(`${done} ticked in Notion. ${failed.length} failed: ${failed.slice(0,3).map(f=>f.title+' ('+f.error+')').join(', ')}${failed.length>3?'…':''}`,'err');
+  else toast(`Editor Paid ticked in Notion on ${done} concept${done===1?'':'s'}`);
+  return {done,failed:failed.length};
+}
+function payMarkModal(mid){
+  const mk=UI.payMonth,r=payRows(mk).find(x=>x.mid===mid);if(!r)return;const m=M(mid),ret=r.plan.type==='retainer',batch=monthName(mk);
+  const deliv=r.unpaid,adv=r.openIn,tick=[...r.tasks.filter(t=>!r.review.includes(t)&&!r.confirmed.includes(t)),...adv].filter((t,i,a)=>a.indexOf(t)===i&&t.notionId&&!t.editorPaid);
+  const left=[...r.review,...r.openReview];const pay=t=>ret?'':` · $${conceptPay(t,m,r.plan)}`;
+  const li=ts=>ts.map(t=>`<div class="small mono">${esc(t.title)}<span class="muted">${pay(t)}</span></div>`).join('');
+  modal(`<h2>Mark ${esc(mName(mid))}'s pay as paid</h2><div class="small muted">${esc(batch)} · ${esc(planLabel(r.plan))} · recorded with your name and today's date</div>
+   <div class="card" style="margin-top:12px;max-height:44vh;overflow:auto">
+    <div class="small" style="font-weight:600">Delivered in ${esc(batch)}, not paid yet: ${deliv.length}${ret?'':` · $${r.stillOwed.toLocaleString()}`}</div>${li(deliv)}
+    ${adv.length?`<div class="small" style="font-weight:600;margin-top:10px">Not delivered yet, paid in advance: ${adv.length}${ret?'':` · $${r.openAmt.toLocaleString()}`}</div>${li(adv)}`:''}
+    ${left.length?`<div class="small" style="font-weight:600;margin-top:10px;color:var(--amber)">Left out, needs review in Payment checks: ${left.length}</div>${left.map(t=>`<div class="small mono muted">${esc(t.title)}</div>`).join('')}`:''}
+    ${ret?`<div class="small muted" style="margin-top:10px">Retainer: the amount is the monthly retainer${r.stillOwed<+r.plan.amount?' minus what was already paid':''}; the concepts are listed so they can be ticked in Notion.</div>`:''}</div>
+   <div class="row" style="margin-top:12px;gap:10px;align-items:flex-end"><label class="f">Amount paid ($)<input type="number" id="pmAmt" min="0" value="${r.payNow}" style="width:130px"></label><div class="sp"></div></div>
+   <label class="small row" style="margin-top:10px;gap:6px"><input type="checkbox" id="pmNotion"${tick.length?' checked':' disabled'}> Tick <b>Editor Paid</b> in Notion on ${tick.length} concept${tick.length===1?'':'s'} ${tick.length?'(only that box changes)':'(all already ticked)'}</label>
+   <div class="row" style="margin-top:14px"><div class="sp"></div><button class="btn" data-close>Cancel</button><button class="btn pri" id="pmGo">Mark as paid</button></div>`,()=>{
+    $('#pmGo').onclick=async()=>{const amount=+$('#pmAmt').value||0;const doNotion=$('#pmNotion').checked;
+      const cur=D.payouts[mk]||{paid:{}},prev=cur.paid?.[mid];
+      const inv=invoicesFor(mid).find(i=>i.period===mk);const at=nowISO();
+      const snap=(t,advance)=>({id:t.id,title:t.title,notionId:t.notionId||'',notionUrl:t.notionUrl||'',status:t.status,delivered:advance?'':deliveredOn(t),advance,amount:ret?null:conceptPay(t,m,r.plan),reviewed:payDecision(t)?.decision||''});
+      const items=[...(prev?.items||(prev?[{amount:+prev.amount||0,date:prev.date,by:prev.by,concepts:[],advance:[],legacy:true}]:[])),{at,date:today(),by:myId(),byName:mName(myId())||myEmail||'Admin',amount,plan:planLabel(r.plan),concepts:deliv.map(t=>t.id),advance:adv.map(t=>t.id),snap:[...deliv.map(t=>snap(t,false)),...adv.map(t=>snap(t,true))],invoice:inv?{id:inv.id||'',amount:inv.amount,currency:inv.currency,link:inv.link||'',note:inv.note||''}:null,leftForReview:left.map(t=>t.title),notion:doNotion?{asked:tick.length,done:0,failed:0}:{asked:0,skipped:true}}];
+      put('payouts',mk,{...cur,paid:{...(cur.paid||{}),[mid]:{date:today(),batch,amount:items.reduce((s,x)=>s+(+x.amount||0),0),by:myId(),items}}});
+      closeModal();UI.tab.paydet=mid;
+      notify(mid,`Your ${batch} payout ($${amount.toLocaleString()}) was marked as paid`);slack('payout',`:moneybag: ${mName(mid)}'s ${batch} payout ($${amount.toLocaleString()}) marked paid`);
+      if(doNotion){const res=await tickEditorPaid(tick);payLogNotion(mk,mid,at,res)}else toast('Marked as paid. Editor Paid was not changed in Notion.');render()}})}
+function payLogNotion(mk,mid,at,res){const cur=D.payouts[mk];const p=cur?.paid?.[mid];if(!p?.items)return;
+  const items=p.items.map(x=>x.at===at?{...x,notion:{...(x.notion||{}),done:(x.notion?.done||0)+(res.done||0),failed:res.failed||0,at:nowISO()}}:x);
+  put('payouts',mk,{...cur,paid:{...cur.paid,[mid]:{...p,items}}})}
+// Payment log: one entry per recorded payment, newest first.
+function payLog(){const out=[];Object.entries(D.payouts||{}).forEach(([mk,v])=>Object.entries(v?.paid||{}).forEach(([mid,p])=>(p?.items||[{amount:p.amount,date:p.date,by:p.by,legacy:true}]).forEach(it=>out.push({mk,mid,...it}))));return out.sort((a,b)=>(b.at||b.date||'').localeCompare(a.at||a.date||''))}
+function payLogCsv(list){const q=v=>{v=v==null?'':String(v);return /[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v};
+  const head=['Date paid','Editor','Payout month','Payment total ($)','Pay plan','Recorded by','Invoice','Concept','Delivered or in advance','Date delivered','Concept amount ($)','Status when paid','Payment check decision','Notion link','Editor Paid ticked in Notion','Left out (needs review)'];
+  const rows=[head];list.forEach(e=>{const inv=e.invoice?`${e.invoice.currency} ${e.invoice.amount}${e.invoice.link?' '+e.invoice.link:''}`:'';const nt=e.notion?(e.notion.skipped?'not asked':`${e.notion.done||0} of ${e.notion.asked||0}${e.notion.failed?`, ${e.notion.failed} failed`:''}`):'';
+    const base=[e.date,mName(e.mid),monthName(e.mk),e.amount,e.plan||'',e.byName||mName(e.by)||'',inv];
+    const sn=e.snap||[];if(!sn.length)rows.push([...base,'','','','','','','','',nt,(e.leftForReview||[]).join('; ')]);
+    sn.forEach((c,i)=>rows.push([...base,c.title,c.advance?'Paid in advance (not delivered yet)':'Delivered',c.delivered||'',c.amount??'',c.status,c.reviewed?(c.reviewed==='notpaid'?'Not paid':'Really paid'):'',c.notionUrl,i===0?nt:'',i===0?(e.leftForReview||[]).join('; '):'']))});
+  return '\ufeff'+rows.map(r=>r.map(q).join(',')).join('\r\n')}
+function payLogDownload(){const fe=UI.filters.plEd||'',fm=UI.filters.plMonth||'';const list=payLog().filter(e=>(!fe||e.mid===fe)&&(!fm||e.mk===fm));if(!list.length){toast('Nothing in the log yet','err');return}
+  const blob=new Blob([payLogCsv(list)],{type:'text/csv;charset=utf-8'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=`wads-editor-payments${fm?'-'+fm:''}${fe?'-'+(mName(fe)||'editor').replace(/\W+/g,'-').toLowerCase():''}-${today()}.csv`;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},500)}
+function payLogHtml(){const all=payLog(),fe=UI.filters.plEd||'',fm=UI.filters.plMonth||'';const list=all.filter(e=>(!fe||e.mid===fe)&&(!fm||e.mk===fm));
+  const eds=[...new Set(all.map(e=>e.mid))],mks=[...new Set(all.map(e=>e.mk))].sort().reverse();
+  return `<h2 class="sec" id="paylog">Payment log</h2><div class="small muted">Every payment recorded with Mark paid: who, how much, which payout month, the invoice, and exactly which concepts it covered. Download it as a spreadsheet (CSV, one row per concept) to keep or share.</div>
+  <div class="row sec" style="gap:8px"><select data-pcf="plEd"><option value="">All editors</option>${eds.map(m=>`<option value="${esc(m)}"${fe===m?' selected':''}>${esc(mName(m))}</option>`).join('')}</select><select data-pcf="plMonth"><option value="">All months</option>${mks.map(k=>`<option value="${k}"${fm===k?' selected':''}>${esc(monthName(k))}</option>`).join('')}</select><div class="sp"></div><button class="btn sm pri" data-paylogdl="1"${list.length?'':' disabled'}>Download log (CSV)</button></div>
+  <div class="card tw" style="margin-top:10px"><table><tr><th>Date paid</th><th>Editor</th><th>Payout month</th><th>Amount</th><th>Concepts</th><th>Invoice</th><th>Notion</th><th>Recorded by</th></tr>${list.map(e=>{const sn=e.snap||[],d=sn.filter(c=>!c.advance),a=sn.filter(c=>c.advance);
+    return `<tr><td class="small" style="white-space:nowrap">${esc(nice(e.date))}</td><td>${esc(mName(e.mid))}</td><td class="small">${esc(monthName(e.mk))}</td><td><b>$${(+e.amount||0).toLocaleString()}</b></td><td class="small">${e.legacy?'<span class="muted">Recorded before the log existed</span>':`<details><summary>${d.length} delivered${a.length?` · ${a.length} in advance`:''}</summary>${sn.map(c=>`<div class="mono">${esc(c.title)}${c.advance?' <span class="muted">(in advance)</span>':''}${c.amount!=null?` <span class="muted">$${esc(c.amount)}</span>`:''}</div>`).join('')}${(e.leftForReview||[]).length?`<div class="muted" style="margin-top:4px">Left out for review: ${e.leftForReview.map(esc).join(', ')}</div>`:''}</details>`}</td>
+    <td class="small">${e.invoice?`${esc(e.invoice.currency)} ${esc(e.invoice.amount)} ${safeUrl(e.invoice.link)?`<a href="${esc(safeUrl(e.invoice.link))}" target="_blank" rel="noopener">file ↗</a>`:''}`:'<span class="muted">none</span>'}</td>
+    <td class="small">${e.notion?(e.notion.skipped?'<span class="muted">not ticked</span>':`${e.notion.done||0}/${e.notion.asked||0} ticked${e.notion.failed?` <span class="chip off">${e.notion.failed} failed</span>`:''}`):''}</td><td class="small">${esc(e.byName||mName(e.by)||'')}</td></tr>`}).join('')||'<tr><td colspan="8" class="muted">No payments recorded yet. They appear here when you press Mark paid.</td></tr>'}</table></div>`}
+function payChecksHtml(){
+  seedKnownCases();
+  const all=tasks().map(t=>({t,f:payFlags(t),d:payDecision(t)})).filter(x=>x.f.length||x.d);
+  const view=UI.tab.pcv||'open',fe=UI.filters.pcEd||'',ft=UI.filters.pcType||'',fm=UI.filters.pcMonth||'';
+  const open=all.filter(x=>!x.d&&x.f.length),done=all.filter(x=>x.d);
+  const cnt=type=>open.filter(x=>x.f.some(f=>f.type===type)).length;
+  let list=(view==='reviewed'?done:open).filter(x=>(!fe||x.t.editor===fe)&&(!fm||(monthKey(deliveredOn(x.t))||'none')===fm)&&(!ft||x.f.some(f=>f.type===ft)||(x.d?.flags||[]).includes(ft)));
+  list.sort((a,b)=>{const o=x=>x.f.some(f=>f.type==='copied')?0:x.f.some(f=>f.type==='wrongdate')?1:2;return o(a)-o(b)||(mName(a.t.editor)||'').localeCompare(mName(b.t.editor)||'')||a.t.title.localeCompare(b.t.title)});
+  const eds=[...new Set(all.map(x=>x.t.editor).filter(Boolean))].sort((a,b)=>mName(a).localeCompare(mName(b)));
+  const chip=type=>`<span class="chip" style="color:${PAYFLAG[type].col};font-weight:600;white-space:nowrap">⚠ ${PAYFLAG[type].label}</span>`;
+  let h=`<h2 class="sec" id="paychecks">Payment checks <span class="chip ${open.length?'':'green'}" style="font-size:13px;vertical-align:middle">${open.length} open</span></h2>
+  <div class="small muted">Concepts whose Editor Paid tick or Date Delivered looks wrong, usually because the page was duplicated from another concept. <b>Copied tick</b>: strong evidence the tick was copied. <b>Wrong delivery date</b>: Date Delivered is before the page existed. <b>Check payment</b>: ticked, but there's no Payment Batch and no payout recorded in the app, so it may or may not be real. Until you decide, these are shown as <b>needs review</b> in the payouts above, not in the amount owed. Nothing here changes Notion: fix the concept there yourself.</div>
+  <div class="row sec" style="gap:6px;flex-wrap:wrap">${[['open',`Open · ${open.length}`],['reviewed',`Reviewed · ${done.length}`]].map(([k,l])=>`<span class="chip ${view===k?'dark':''}" style="cursor:pointer;padding:6px 12px" data-pcv="${k}">${l}</span>`).join('')}
+  <span class="small muted" style="margin-left:8px">${cnt('copied')} copied tick · ${cnt('wrongdate')} wrong delivery date · ${cnt('check')} check payment</span><div class="sp"></div>
+  <select data-pcf="pcEd"><option value="">All editors</option>${eds.map(m=>`<option value="${esc(m)}"${fe===m?' selected':''}>${esc(mName(m))}</option>`).join('')}</select>
+  <select data-pcf="pcMonth"><option value="">All delivery months</option>${[...new Set(all.map(x=>monthKey(deliveredOn(x.t))||'none'))].sort().reverse().map(k=>`<option value="${k}"${fm===k?' selected':''}>${k==='none'?'Not delivered':esc(monthName(k))}</option>`).join('')}</select>
+  <select data-pcf="pcType"><option value="">All flags</option>${Object.entries(PAYFLAG).map(([k,v])=>`<option value="${k}"${ft===k?' selected':''}>${v.label}</option>`).join('')}</select></div>`;
+  if(view==='open'&&ft==='check'&&list.length>1)h+=`<div class="row small" style="margin-top:8px;gap:8px"><span class="muted">If you know all ${list.length} shown were really paid:</span><button class="btn sm" data-pcbulk="reallypaid">Really paid · all ${list.length} shown</button></div>`;
+  h+=`<div class="card tw" style="margin-top:10px"><table><tr><th>Concept</th><th>Editor</th><th>Status</th><th>Created</th><th>Delivered</th><th>Why it's flagged</th><th></th><th>${view==='reviewed'?'Decision':''}</th></tr>${list.map(({t,f,d})=>{const types=f.length?f.map(x=>x.type):(d?.flags||[]);
+    return `<tr><td><span class="mono" data-task="${esc(t.id)}" style="cursor:pointer;text-decoration:underline dotted">${esc(t.title)}</span></td><td class="small">${esc(mName(t.editor)||'No editor')}</td><td class="small">${esc(t.status)}${t.editorPaid?'<div class="muted">Editor Paid ✓</div>':''}</td><td class="small" style="white-space:nowrap">${esc(nice(dubaiDay(t.createdAt)||t.created))}</td><td class="small" style="white-space:nowrap">${t.delivered?esc(nice(dubaiDay(t.delivered))):'<span class="muted">Empty</span>'}</td>
+    <td class="small">${types.map(chip).join(' ')}${f.map(x=>`<div style="margin-top:3px">${esc(x.reason)}</div>`).join('')}</td>
+    <td class="small">${safeUrl(t.notionUrl)?`<a href="${esc(safeUrl(t.notionUrl))}" target="_blank" rel="noopener">Notion ↗</a>`:''}</td>
+    <td style="white-space:nowrap">${d?`<span class="chip ${d.decision==='notpaid'?'off':'green'}">${d.decision==='notpaid'?'Not paid':'Really paid'}</span><div class="small muted" style="margin-top:3px">${esc(d.byName||mName(d.by)||'')} · ${esc(nice(isoDay(d.at)))}</div><button class="btn sm" data-pcundo="${esc(t.notionId)}" style="margin-top:4px">Undo</button>`:`<button class="btn sm" data-pcdec="${esc(t.notionId)}|notpaid">Not paid</button> <button class="btn sm" data-pcdec="${esc(t.notionId)}|reallypaid">Really paid</button>`}</td></tr>`}).join('')||`<tr><td colspan="8" class="muted">${view==='open'?'Nothing to check.':'Nothing reviewed yet.'}</td></tr>`}</table></div>
+  <div class="small muted" style="margin-top:6px">Not paid: counts as owed when delivered. Really paid: not owed. Paying a concept with Mark paid… in the payouts table also clears Check payment on it. Retainer pay is never changed by these checks.</div>`;
+  return h;
+}
 /* ---------- payouts ---------- */
 function plans(m){return (m?.payPlans&&m.payPlans.length?m.payPlans:[{from:'2000-01',type:'concept',amount:m?.rate??80}]).slice().sort((a,b)=>a.from.localeCompare(b.from))}
 function planFor(m,mk){const ps=plans(m);let p=ps[0];ps.forEach(x=>{if(x.from<=mk)p=x});return p}
 function planLabel(p){return p.type==='retainer'?`$${(+p.amount).toLocaleString()} / month retainer`:`$${(+p.amount).toLocaleString()} per concept`}
 function conceptPay(t,m,p){return t.payOverride!=null&&t.payOverride!==''?+t.payOverride:+p.amount}
 function payRows(mk){
-  const rows={};
-  const row=mid=>rows[mid]||(rows[mid]={mid,count:0,owed:0,paidCount:0,tasks:[],plan:planFor(M(mid),mk)});
+  const rows={},recs=payRecords(),withOpen=!!(UI.tab.payUndel&&isAdmin());UI.payExcl=UI.payExcl||{};
+  const row=mid=>rows[mid]||(rows[mid]={mid,count:0,owed:0,paidCount:0,tasks:[],review:[],confirmed:[],reviewAmt:0,unpaid:[],covered:[],open:[],openIn:[],openReview:[],openAmt:0,stillOwed:0,payNow:0,plan:planFor(M(mid),mk)});
   tasks().forEach(t=>{const d=deliveredOn(t);if(!t.editor||monthKey(d)!==mk)return;const r=row(t.editor);r.count++;if(t.editorPaid)r.paidCount++;r.tasks.push(t)});
+  if(withOpen)tasks().forEach(t=>{if(!t.editor||isDone(t)||!PAY_OPEN_ST.includes(t.status)||recs[t.id]||!M(t.editor))return;row(t.editor).open.push(t)});
   members().filter(m=>m.status!=='inactive'||rows[m.id]).forEach(m=>{const p=planFor(m,mk);if(p.type==='retainer'&&p.from<=mk)row(m.id)});
-  Object.values(rows).forEach(r=>{const m=M(r.mid);r.plan=planFor(m,mk);r.owed=r.plan.type==='retainer'?+r.plan.amount:r.tasks.reduce((s,t)=>s+conceptPay(t,m,r.plan),0);r.mismatch=r.plan.type==='concept'?r.tasks.filter(t=>t.editorPrice!=null&&t.editorPrice!==''&&+t.editorPrice!==conceptPay(t,m,r.plan)).length:0});
-  return Object.values(rows).sort((a,b)=>b.owed-a.owed);
+  Object.values(rows).forEach(r=>{const m=M(r.mid);r.plan=planFor(m,mk);const ret=r.plan.type==='retainer',pay=t=>conceptPay(t,m,r.plan);
+    // Flagged concepts (admins only) wait in "needs review" instead of the amount owed; "Really paid" is not owed. Retainers never change.
+    r.review=r.tasks.filter(t=>payState(t)==='review');r.confirmed=r.tasks.filter(t=>payState(t)==='reallypaid');
+    const counted=r.tasks.filter(t=>!r.review.includes(t)&&!r.confirmed.includes(t));
+    r.covered=counted.filter(t=>recs[t.id]);r.unpaid=counted.filter(t=>!recs[t.id]);
+    r.reviewAmt=ret?0:r.review.reduce((s,t)=>s+pay(t),0);
+    r.owed=ret?+r.plan.amount:counted.reduce((s,t)=>s+pay(t),0);
+    const rec=D.payouts?.[mk]?.paid?.[r.mid];
+    r.stillOwed=ret||(rec&&!rec.items)?Math.max(0,r.owed-(rec?+rec.amount:0)):r.unpaid.reduce((s,t)=>s+pay(t),0);
+    if(!ret&&rec&&!rec.items&&r.stillOwed===0)r.unpaid=[];
+    r.openReview=r.open.filter(t=>payState(t)==='review');
+    r.openIn=r.open.filter(t=>!r.openReview.includes(t)&&payState(t)!=='reallypaid'&&!(UI.payExcl[t.id]??t.status==='Ready to edit'));
+    r.openAmt=ret?0:r.openIn.reduce((s,t)=>s+pay(t),0);
+    r.payNow=r.stillOwed+r.openAmt;
+    r.mismatch=ret?0:r.tasks.filter(t=>t.editorPrice!=null&&t.editorPrice!==''&&+t.editorPrice!==pay(t)).length});
+  return Object.values(rows).sort((a,b)=>b.owed-a.owed||b.payNow-a.payNow);
 }
 PAGES.payouts=function(){
   const mk=UI.payMonth,adm=isAdmin(),mid=myId();
   const months=[];let k='2026-09';const cur=monthKey(addDays(today(),31));while(k<=cur){months.push(k);const [y,m]=k.split('-').map(Number);k=m===12?`${y+1}-01`:`${y}-${String(m+1).padStart(2,'0')}`}
   let rows=payRows(mk);if(!adm)rows=rows.filter(r=>r.mid===mid);
-  const pd=D.payouts[mk]?.paid||{};
-  let h=`<div class="row"><h1>${adm?'Editor payouts':'My payouts'}</h1><div class="sp"></div><select id="payMonth">${months.reverse().map(x=>`<option value="${x}"${x===mk?' selected':''}>${esc(monthName(x))}</option>`).join('')}</select></div><div class="small muted">Each editor is paid by their pay plan for that month: per concept (counted in the month it was first delivered; revisions never add pay) or a fixed monthly retainer, whatever the count.</div>`;
-  const tot=rows.reduce((s,r)=>s+r.owed,0);
-  h+=`<div class="card sec tw"><table><tr><th>Editor</th><th>Pay plan</th><th>Concepts</th><th>Amount</th><th>Paid</th><th>Still owed</th><th>Invoice</th><th></th></tr>${rows.map(r=>{const p=pd[r.mid];const inv=invoicesFor(r.mid).find(i=>i.period===mk);const paid=p?+p.amount:0;return `<tr><td>${av(r.mid)} ${esc(mName(r.mid)||'Unknown editor')}</td><td class="small"><span class="chip ${r.plan.type==='retainer'?'lime':''}">${esc(planLabel(r.plan))}</span></td><td>${r.count}${r.plan.type==='retainer'&&r.count?` <span class="small muted">($${Math.round(r.owed/r.count)} each)</span>`:''}</td><td><b>$${r.owed.toLocaleString()}</b>${r.mismatch?` <span class="chip off" title="Notion's Editor Price differs from this plan on ${r.mismatch} concept(s)">Notion differs</span>`:''}</td><td>${p?`<span class="chip green">$${paid.toLocaleString()} on ${esc(nice(p.date))}</span>`:'–'}</td><td>${r.owed-paid>0?'$'+(r.owed-paid).toLocaleString():'–'}</td><td class="small">${inv?`${esc(inv.currency)} ${esc(inv.amount)} ${safeUrl(inv.link)?`<a href="${esc(safeUrl(inv.link))}" target="_blank" rel="noopener">file ↗</a>`:''}${+inv.amount!==r.owed&&inv.currency==='USD'?' <span class="chip off">differs</span>':''}`:'<span class="muted">none</span>'}</td><td class="row" style="gap:4px"><button class="btn sm" data-paydet="${esc(r.mid)}">Concepts</button>${adm&&!p?`<button class="btn sm lime" data-paymark="${esc(r.mid)}">Mark month as paid</button>`:''}</td></tr>`}).join('')||'<tr><td class="muted" colspan="8">No delivered concepts or retainers this month</td></tr>'}${rows.length>1?`<tr><td><b>Total</b></td><td></td><td>${rows.reduce((s,r)=>s+r.count,0)}</td><td><b>$${tot.toLocaleString()}</b></td><td colspan="4"></td></tr>`:''}</table></div>`;
-  if(UI.tab.paydet){const r=rows.find(x=>x.mid===UI.tab.paydet);if(r){const m=M(r.mid);h+=`<div class="card sec"><h3>${esc(mName(r.mid))}: ${esc(monthName(mk))} · ${esc(planLabel(r.plan))}</h3>${r.tasks.map(t=>`<div class="row small" style="margin-top:4px"><span class="mono" data-task="${esc(t.id)}" style="cursor:pointer">${esc(t.title)}</span><span class="muted">${esc(nice(deliveredOn(t)))}</span>${t.revisions?`<span class="chip">↺ ${t.revisions}</span>`:''}${t.editorPaid?'<span class="chip green">paid in Notion</span>':''}${r.plan.type==='concept'&&t.editorPrice!=null&&t.editorPrice!==''&&+t.editorPrice!==conceptPay(t,m,r.plan)?`<span class="chip off">Notion says $${esc(t.editorPrice)}</span>`:''}<div class="sp"></div>${r.plan.type==='retainer'?'<span class="muted">retainer</span>':'$'+esc(conceptPay(t,m,r.plan))}</div>`).join('')||'<div class="small muted">No delivered concepts yet this month.</div>'}${adm&&pd[r.mid]?`<div class="hint sec">Tick Editor Paid in Notion on: ${r.tasks.filter(t=>!t.editorPaid).map(t=>esc(t.title)).join(', ')||'all done'}</div>`:''}</div>`}}
+  const pd=D.payouts[mk]?.paid||{},recs=payRecords(),wo=!!(UI.tab.payUndel&&adm);
+  let h=`<div class="row"><h1>${adm?'Editor payouts':'My payouts'}</h1><div class="sp"></div>${adm?`<label class="small row" style="gap:6px;margin-right:12px"><input type="checkbox" id="payUndel"${wo?' checked':''}> Include work not delivered yet</label>`:''}<select id="payMonth">${months.reverse().map(x=>`<option value="${x}"${x===mk?' selected':''}>${esc(monthName(x))}</option>`).join('')}</select></div><div class="small muted">Each editor is paid by their pay plan for that month: per concept (counted in the month it was first delivered; revisions never add pay) or a fixed monthly retainer, whatever the count.${wo?' <b>Not delivered yet</b> adds the work on each editor\'s dashboard right now, so you can pay it in the last week. Concepts paid that way aren\'t owed again when they\'re delivered.':''}</div>`;
+  const tot=rows.reduce((s,r)=>s+r.owed,0),sum=f=>rows.reduce((s,r)=>s+f(r),0);
+  h+=`<div class="card sec tw"><table><tr><th>Editor</th><th>Pay plan</th><th>Delivered</th><th>Amount</th><th>Paid</th><th>Still owed</th>${wo?'<th>Not delivered yet</th><th>Pay now</th>':''}<th>Invoice</th><th></th></tr>${rows.map(r=>{const p=pd[r.mid];const inv=invoicesFor(r.mid).find(i=>i.period===mk);const paid=p?+p.amount:0;const adv=r.covered.filter(t=>recs[t.id]?.advance&&recs[t.id].mk!==mk).length;const ret=r.plan.type==='retainer';const canPay=adm&&(r.payNow>0||r.unpaid.length||r.openIn.length);
+    return `<tr><td>${av(r.mid)} ${esc(mName(r.mid)||'Unknown editor')}</td><td class="small"><span class="chip ${ret?'lime':''}">${esc(planLabel(r.plan))}</span></td><td>${r.count}${ret&&r.count?` <span class="small muted">($${Math.round(r.owed/r.count)} each)</span>`:''}</td><td><b>$${r.owed.toLocaleString()}</b>${r.review.length?`<div class="small" style="color:var(--amber);white-space:nowrap" title="Flagged in Payment checks below">⚠ ${ret?`${r.review.length} to review (retainer unchanged)`:`+ $${r.reviewAmt.toLocaleString()} needs review (${r.review.length})`}</div>`:''}${r.confirmed.length?`<div class="small muted">${r.confirmed.length} confirmed paid, not counted</div>`:''}${r.mismatch?` <span class="chip off" title="Notion's Editor Price differs from this plan on ${r.mismatch} concept(s)">Notion differs</span>`:''}</td>
+    <td>${p?`<span class="chip green">$${paid.toLocaleString()} · ${esc(nice(p.date))}</span>${(p.items||[]).length>1?`<div class="small muted">${p.items.length} payments</div>`:''}`:'–'}${adv?`<div class="small muted">${adv} paid in advance earlier</div>`:''}</td><td>${r.stillOwed>0?'<b>$'+r.stillOwed.toLocaleString()+'</b>':'–'}</td>
+    ${wo?`<td>${r.open.length?`${r.openIn.length} of ${r.open.length}${ret?'':` · $${r.openAmt.toLocaleString()}`}${r.openReview.length?`<div class="small" style="color:var(--amber)">${r.openReview.length} need review</div>`:''}`:'<span class="muted">–</span>'}</td><td>${r.payNow>0?`<b>$${r.payNow.toLocaleString()}</b>`:'–'}</td>`:''}
+    <td class="small">${inv?`${esc(inv.currency)} ${esc(inv.amount)} ${safeUrl(inv.link)?`<a href="${esc(safeUrl(inv.link))}" target="_blank" rel="noopener">file ↗</a>`:''}${+inv.amount!==(wo?r.payNow:r.owed)&&inv.currency==='USD'?' <span class="chip off">differs</span>':''}`:'<span class="muted">none</span>'}</td><td class="row" style="gap:4px"><button class="btn sm" data-paydet="${esc(r.mid)}">Concepts</button>${canPay?`<button class="btn sm lime" data-paymark="${esc(r.mid)}">Mark paid…</button>`:''}</td></tr>`}).join('')||`<tr><td class="muted" colspan="${wo?10:8}">No delivered concepts or retainers this month</td></tr>`}${rows.length>1?`<tr><td><b>Total</b></td><td></td><td>${sum(r=>r.count)}</td><td><b>$${tot.toLocaleString()}</b>${rows.some(r=>r.reviewAmt)?`<div class="small" style="color:var(--amber)">+ $${sum(r=>r.reviewAmt).toLocaleString()} needs review</div>`:''}</td><td></td><td><b>$${sum(r=>r.stillOwed).toLocaleString()}</b></td>${wo?`<td>$${sum(r=>r.openAmt).toLocaleString()}</td><td><b>$${sum(r=>r.payNow).toLocaleString()}</b></td>`:''}<td colspan="2"></td></tr>`:''}</table></div>`;
+  if(UI.tab.paydet){const r=rows.find(x=>x.mid===UI.tab.paydet);if(r){const m=M(r.mid),ret=r.plan.type==='retainer';
+    const badges=t=>{if(!adm)return '';const st=payState(t),fl=payFlags(t),rc=recs[t.id];return (rc?`<span class="chip green">paid ${esc(nice(rc.date))}${rc.advance?' (in advance)':''}</span>`:'')+(st==='review'?fl.map(x=>`<a href="#paychecks" class="chip" style="color:${PAYFLAG[x.type].col};font-weight:600" title="${esc(x.reason)}">⚠ ${PAYFLAG[x.type].label}</a>`).join('')+'<span class="chip off">needs review</span>':st==='notpaid'?'<span class="chip off">reviewed: not paid</span>':st==='reallypaid'?'<span class="chip green">reviewed: really paid</span>':'')};
+    const amt=(t,strike,why)=>ret?'<span class="muted">retainer</span>':strike?`<span class="muted" style="text-decoration:line-through" title="${why}">$${esc(conceptPay(t,m,r.plan))}</span>`:'$'+esc(conceptPay(t,m,r.plan));
+    h+=`<div class="card sec"><h3>${esc(mName(r.mid))}: ${esc(monthName(mk))} · ${esc(planLabel(r.plan))}</h3><div class="small muted" style="margin-top:6px;font-weight:600">Delivered in ${esc(monthName(mk))}</div>${r.tasks.map(t=>`<div class="row small" style="margin-top:4px"><span class="mono" data-task="${esc(t.id)}" style="cursor:pointer">${esc(t.title)}</span><span class="muted">${esc(nice(deliveredOn(t)))}</span>${t.revisions?`<span class="chip">↺ ${t.revisions}</span>`:''}${t.editorPaid?'<span class="chip green">Editor Paid ✓ in Notion</span>':''}${badges(t)}${!ret&&t.editorPrice!=null&&t.editorPrice!==''&&+t.editorPrice!==conceptPay(t,m,r.plan)?`<span class="chip off">Notion says $${esc(t.editorPrice)}</span>`:''}<div class="sp"></div>${amt(t,r.review.includes(t)||r.confirmed.includes(t)||!!recs[t.id],r.review.includes(t)?'Needs review: not in the amount owed yet':r.confirmed.includes(t)?'Confirmed really paid':'Already paid')}</div>`).join('')||'<div class="small muted">No delivered concepts yet this month.</div>'}
+    ${adm?(wo?`<div class="small muted" style="margin-top:12px;font-weight:600">Not delivered yet (on their dashboard now)</div>${r.open.map(t=>{const rv=r.openReview.includes(t),inn=r.openIn.includes(t);return `<div class="row small" style="margin-top:4px"><input type="checkbox" data-payincl="${esc(t.id)}"${inn?' checked':''}${rv?' disabled title="Needs review in Payment checks first"':''}><span class="mono" data-task="${esc(t.id)}" style="cursor:pointer">${esc(t.title)}</span><span class="chip">${esc(fr(t.status))}</span>${t.editorPaid?'<span class="chip green">Editor Paid ✓ in Notion</span>':''}${badges(t)}<div class="sp"></div>${amt(t,!inn,rv?'Needs review':'Not included')}</div>`}).join('')||'<div class="small muted">Nothing on their dashboard.</div>'}<div class="small muted" style="margin-top:6px">Tick what to include in this payment. Ready to edit (not started) is left out unless you tick it.</div>`:`<div class="hint" style="margin-top:10px">To pay work that isn't delivered yet, turn on <b>Include work not delivered yet</b> at the top.</div>`):''}
+    ${adm?(()=>{const un=[...r.covered,...tasks().filter(t=>recs[t.id]?.mid===r.mid&&recs[t.id].mk===mk&&recs[t.id].advance)].filter((t,i,a)=>a.indexOf(t)===i&&t.notionId&&!t.editorPaid);return un.length?`<div class="hint sec">Paid in the app but Editor Paid isn't ticked in Notion yet: ${un.map(t=>esc(t.title)).join(', ')} <button class="btn sm" data-paytick="${esc(r.mid)}">Tick them in Notion</button></div>`:''})():''}</div>`}}
+  if(adm)h+=payChecksHtml()+payLogHtml();
   if(adm){
     const eds=members().filter(m=>['editor','freelancer'].includes(m.level)).sort((a,b)=>(a.status==='inactive')-(b.status==='inactive')||a.name.localeCompare(b.name));
     const nextM=monthKey(addDays(`${monthKey(today())}-01`,32));
@@ -1582,6 +1749,9 @@ async function syncNotion(){
        if(!cs.some(c=>appCodes.has(c))){const c0=cs[0];if(c0)added.push({code:c0,name,nid,status});else if(status!=='completed')needCode.push({nid,name,status,notion:ns})}}
      writes.push(['sync','brandstatus',{byCode,added,needCode,at:nowISO()}])}
     let created=0,updated=0,same=0;const newProj={};
+    // payment-check history: tracking starts the first time this runs
+    const payHist=[],payTrackStart=!D.sync?.paytrack?.since,payTrackSince=D.sync?.paytrack?.since||nowISO();
+    if(payTrackStart)writes.push(['sync','paytrack',{since:payTrackSince,by:myId()}]);
     for(const r of rows){
       const title=String(r.Concept||'').trim();if(!title)continue;
       let pn=parseName(title);
@@ -1593,10 +1763,16 @@ async function syncNotion(){
       if(!D.projects[projId]&&!newProj[projId]){const bn=jarr(r.Brands).map(u=>brandById[pid32(u)]).find(Boolean);newProj[projId]=1;writes.push(['projects',projId,{code,batch:pn.batch,name:(bn||brandName(code))+' batch '+pn.batch,month:r.Month||'',color:['#CBFF3D','#FF3EA6','#5BE6FF','#F08C00','#9C6ADE','#2F9E44'][(projects().length+Object.keys(newProj).length)%6],targets:{},created:today()}])}
       const nid=pid32(r.url),id='n'+nid;
       curRow=r;const cs=match(jarr(r.CS)[0],'cs'),ed=match(jarr(r.Editor)[0],'editor');
-      const f={title,projectId:projId,type:pn.type,status:r.Status||'Not started',cs:cs.mid,editor:ed.mid,csNid:cs.nid,edNid:ed.nid,csName:cs.name,edName:ed.name,assigned:r['date:ASSIGNED:start']||'',editStarted:r['date:Edit Started Date:start']||'',editDue:r['date:Edit Due Date:start']||'',delivered:r['date:Date Delivered:start']||'',datePaid:r['date:Date Paid:start']||'',scriptLink:(r['Script Link ']||'').trim(),frameLink:(r['Frame Link ']||'').trim(),rawFootage:(r['Raw Footage']||'').trim(),creator:jarr(r['Creator Profile'])[0]?'c'+pid32(jarr(r['Creator Profile'])[0]):'',creatorPrice:r['Creator Price']??null,creatorPaid:yes(r['Creator Paid?']),invoiced:yes(r['Invoiced?']),editorPrice:r['Editor Price']??null,editorPaid:yes(r['Editor Paid']),paymentBatch:r['Payment Batch']||'',month:r.Month||'',timesDelivered:r['Times Delivered']||0,lastEdited:r.lastEdited||'',notionId:nid,notionUrl:r.url,created:isoDay(r.createdTime)||''};
+      const f={title,projectId:projId,type:pn.type,status:r.Status||'Not started',cs:cs.mid,editor:ed.mid,csNid:cs.nid,edNid:ed.nid,csName:cs.name,edName:ed.name,assigned:r['date:ASSIGNED:start']||'',editStarted:r['date:Edit Started Date:start']||'',editDue:r['date:Edit Due Date:start']||'',delivered:r['Date Delivered']?dubaiDay(r['Date Delivered']):(r['date:Date Delivered:start']||''),datePaid:r['date:Date Paid:start']||'',scriptLink:(r['Script Link ']||'').trim(),frameLink:(r['Frame Link ']||'').trim(),rawFootage:(r['Raw Footage']||'').trim(),creator:jarr(r['Creator Profile'])[0]?'c'+pid32(jarr(r['Creator Profile'])[0]):'',creatorPrice:r['Creator Price']??null,creatorPaid:yes(r['Creator Paid?']),invoiced:yes(r['Invoiced?']),editorPrice:r['Editor Price']??null,editorPaid:yes(r['Editor Paid']),paymentBatch:r['Payment Batch']||'',month:r.Month||'',timesDelivered:r['Times Delivered']||0,lastEdited:r.lastEdited||'',notionId:nid,notionUrl:r.url,created:isoDay(r.createdTime)||'',createdAt:r.createdTime||''};
       if(f.status==='Delivered'&&f.delivered)f.firstDelivered=f.delivered;
       if('date:Script Due Date:start' in r)f.scriptDue=r['date:Script Due Date:start']||'';
       let old=D.tasks[id];
+      {const at=nowISO(),snap={editorPaid:!!f.editorPaid,status:f.status,delivered:f.delivered,createdAt:f.createdAt};
+       if(payTrackStart)payHist.push({id:nid+':first',data:{at,...snap,preexisting:true}});
+       else if(!old)payHist.push({id:nid+':first',data:{at,...snap,preexisting:!(f.createdAt&&payTrackSince&&f.createdAt>payTrackSince)}});
+       if(old&&!!old.editorPaid!==!!f.editorPaid)payHist.push({id:nid+':paid:'+at,data:{at,from:!!old.editorPaid,to:!!f.editorPaid,status:f.status,delivered:f.delivered}});
+       const first=(D.payhist||{})[nid+':first']||payHist.find(x=>x.id===nid+':first')?.data;const ev=payEvidence(f,first,payTrackSince);
+       ['copied','wrongdate'].forEach(type=>{if(ev[type])payHist.push({id:nid+':flag:'+type,data:{at,reason:ev[type],editorPaid:!!f.editorPaid,delivered:f.delivered,createdAt:f.createdAt}})})}
       if(!old){const adopt=tasks().find(t=>!t.notionId&&t.title===f.title);if(adopt){old={...D.tasks[adopt.id]};writes.push(['del','tasks',adopt.id])}}
       if(!old){writes.push(['tasks',id,{priority:'normal',assignees:[],...f,history:[{s:f.status,at:nowISO(),by:'import'}],histFromImport:true,activity:[{at:nowISO(),by:'',text:'imported from Notion'}]}]);created++;continue}
       const changed={};for(const key in f){if(key==='firstDelivered'&&old.firstDelivered)continue;if((key==='cs'||key==='editor')&&!f[key]&&old[key]&&!f[key==='cs'?'csNid':'edNid'])continue;if(JSON.stringify(old[key]??null)!==JSON.stringify(f[key]??null))changed[key]=f[key]}
@@ -1613,6 +1789,7 @@ async function syncNotion(){
     let done=0;const queue=[...writes];
     const worker=async()=>{while(queue.length){const w=queue.shift();if(w[0]==='del')await del(w[1],w[2]);else await put(w[0],w[1],w[2]);done++;if(done%10===0||!queue.length)step(42+56*done/Math.max(1,writes.length),`Saving ${done}/${writes.length}…`)}};
     await Promise.all([1,2,3,4,5,6].map(worker));
+    try{step(99,'Saving payment history…');await payHistSave(payHist)}catch(e){console.warn('payment history',e)}
     const wk0=monday(today()),dWk=rows.filter(r=>r.Status==='Delivered'&&(r['date:Date Delivered:start']||'')>=wk0).length;
     const summary=`${rows.length} concepts read (${dWk} delivered this week in Notion): ${created} new, ${updated} updated, ${same} unchanged${removed?`, ${removed} removed (deleted in Notion)`:''}. ${limited?'Creators skipped (Notion SQL limit; they refresh next time).':cr.length+' creators.'}`;
     await put('sync','last',{at:nowISO(),by:myId(),summary,unmatched:Object.values(unmatched).sort((a,b)=>b.count-a.count),unknown:[...unknown],badNames:bad});
@@ -2004,7 +2181,7 @@ window.bpFill=function(keepN){const b=$('#bpB'),n=$('#bpN'),s=$('#bpS');if(!b)re
   $('#bpName').textContent=`${id} = Month ${n.value}${ex?' (already set up: saving updates it)':' (new)'}`;};
 /* ---------- events ---------- */
 document.addEventListener('click',e=>{
-  const el=e.target.closest('[data-reveal],[data-copy],[data-expand],[data-guide],[data-ppsave],[data-rename],[data-flag],[data-addun],[data-go],[data-task],[data-act],[data-view],[data-ins],[data-cr],[data-close],[data-wk],[data-pview],[data-cpm],[data-tlist],[data-aq],[data-aqother],[data-pipe],[data-twoff],[data-bopen],[data-bedit],[data-bsave],[data-sw],[data-cal],[data-sort],[data-srt],[data-person],[data-paydet],[data-paymark],[data-invpaid],[data-uploaded],[data-capprove],[data-cchanges],[data-linkok],[data-linkno],[data-lvok],[data-lvno],[data-lvdel],[data-editm],[data-addasg],[data-delasg],[data-mkc],[data-subdel],[data-brdel],[data-tldel],[data-wiadd],[data-widel],[data-wireset],[data-bnew],[data-bbtab],[data-naddcode]');
+  const el=e.target.closest('[data-reveal],[data-copy],[data-expand],[data-guide],[data-ppsave],[data-rename],[data-flag],[data-addun],[data-go],[data-task],[data-act],[data-view],[data-ins],[data-cr],[data-close],[data-wk],[data-pview],[data-cpm],[data-tlist],[data-aq],[data-aqother],[data-pipe],[data-twoff],[data-bopen],[data-bedit],[data-bsave],[data-sw],[data-cal],[data-sort],[data-srt],[data-person],[data-paydet],[data-paymark],[data-invpaid],[data-uploaded],[data-capprove],[data-cchanges],[data-linkok],[data-linkno],[data-lvok],[data-lvno],[data-lvdel],[data-editm],[data-addasg],[data-delasg],[data-mkc],[data-subdel],[data-brdel],[data-tldel],[data-wiadd],[data-widel],[data-wireset],[data-bnew],[data-bbtab],[data-naddcode],[data-pcv],[data-pcdec],[data-pcundo],[data-pcbulk],[data-paytick],[data-paylogdl]');
   if(e.target.id==='mbg'){closeModal();return}
   const id=e.target.id;
   if(id==='themeBtn'){const d=document.documentElement.classList.toggle('dark');lsSet('wads.dark',d);render();return}
@@ -2063,6 +2240,13 @@ document.addEventListener('click',e=>{
   if(ds.cr){UI.tab.cr=ds.cr;render();return}
   if(ds.tlist){listModal(ds.tlist);return}
   if(ds.bnew){newBatchModal();return}
+  if(ds.pcv){UI.tab.pcv=ds.pcv;render();return}
+  if(ds.pcdec){if(!isAdmin())return;const [nid,dec]=ds.pcdec.split('|');const t=tasks().find(x=>x.notionId===nid);if(!t)return;
+    put('paycheck',nid,{decision:dec,by:myId(),byName:mName(myId())||myEmail||'Admin',at:nowISO(),title:t.title,editor:t.editor||'',flags:payFlags(t).map(x=>x.type),snapshot:{editorPaid:!!t.editorPaid,delivered:t.delivered||'',createdAt:t.createdAt||t.created||'',status:t.status}});
+    toast(`${t.title}: ${dec==='notpaid'?'not paid (counts as owed when delivered)':'really paid (not owed)'}. Moved to Reviewed.`);return}
+  if(ds.pcundo){if(!isAdmin())return;del('paycheck',ds.pcundo);toast('Decision undone. Back in Open.');return}
+  if(ds.pcbulk){if(!isAdmin())return;const fe=UI.filters.pcEd||'',fm=UI.filters.pcMonth||'';const list=tasks().filter(t=>!payDecision(t)&&payFlags(t).some(f=>f.type==='check')&&!payFlags(t).some(f=>f.type!=='check')&&(!fe||t.editor===fe)&&(!fm||(monthKey(deliveredOn(t))||'none')===fm));
+    confirmBox(`Mark ${list.length} concept${list.length===1?'':'s'} as really paid? Each one is saved with your name and today's date, and you can undo any of them in Reviewed.`,()=>{list.forEach(t=>put('paycheck',t.notionId,{decision:'reallypaid',by:myId(),byName:mName(myId())||myEmail||'Admin',at:nowISO(),title:t.title,editor:t.editor||'',flags:['check'],bulk:true,snapshot:{editorPaid:!!t.editorPaid,delivered:t.delivered||'',createdAt:t.createdAt||t.created||'',status:t.status}}));toast(list.length+' marked really paid')});return}
   if(ds.naddcode){const inp=document.querySelector(`[data-ncode="${ds.naddcode}"]`);const code=(inp?.value||'').trim().toUpperCase();if(!/^[A-Z]{2,6}$/.test(code)){toast('Type the 2 to 6 letter code used in concept names','err');return}
     if(brands().some(b=>b.code===code)){toast(code+' is already used by another brand','err');return}
     const list=brandsBase().slice();list.push({code,name:inp.dataset.nname,tracker:'',clientPays:false,target:null,notionId:ds.naddcode});saveSettings({brands:list});
@@ -2097,7 +2281,10 @@ document.addEventListener('click',e=>{
   if(ds.guide){lsSet('wads.guide.'+(myUid||'x'),true);render();return}
   if(ds.ppsave){const mid=ds.ppsave,m=M(mid);const g=k=>document.querySelector(`[data-pp="${mid}"][data-k="${k}"]`).value;const np={from:g('from'),type:g('type'),amount:+g('amount')};if(!(np.amount>0)){toast('Enter an amount','err');return}const list=plans(m).filter(x=>x.from!==np.from&&(np.from!=='2000-01'));patch('members',mid,{payPlans:[...(np.from==='2000-01'?[]:list),np].sort((a,b)=>a.from.localeCompare(b.from)),rate:np.type==='concept'?np.amount:(m.rate??80)});toast(`${m.name}: ${planLabel(np)} from ${np.from==='2000-01'?'the start':monthName(np.from)}`);return}
   if(ds.paydet){UI.tab.paydet=UI.tab.paydet===ds.paydet?'':ds.paydet;render();return}
-  if(ds.paymark){const mk=UI.payMonth,r=payRows(mk).find(x=>x.mid===ds.paymark);const batch=monthName(mk);const pm=ds.paymark;confirmBox(`Mark ${mName(pm)}'s ${batch} payout ($${r.owed}) as paid today?`,()=>{const cur=D.payouts[mk]||{paid:{}};put('payouts',mk,{paid:{...cur.paid,[pm]:{date:today(),batch,amount:r.owed,by:myId()}}});notify(pm,`Your ${batch} payout ($${r.owed}) was marked as paid`);slack('payout',`:moneybag: ${mName(pm)}'s ${batch} payout marked paid`);UI.tab.paydet=pm;toast('Marked as paid. Tick Editor Paid in Notion on the listed concepts.')},{ok:'Mark as paid'});return}
+  if(ds.paymark){if(isAdmin())payMarkModal(ds.paymark);return}
+  if(ds.paylogdl){if(isAdmin())payLogDownload();return}
+  if(ds.paytick){if(!isAdmin())return;const mk=UI.payMonth,recs=payRecords();const list=tasks().filter(t=>recs[t.id]?.mid===ds.paytick&&(recs[t.id].mk===mk||monthKey(deliveredOn(t))===mk)&&t.notionId&&!t.editorPaid);
+    confirmBox(`Tick Editor Paid in Notion on ${list.length} concept${list.length===1?'':'s'}? This only ticks the box; nothing else in Notion changes.`,async()=>{const res=await tickEditorPaid(list);const p=D.payouts[mk]?.paid?.[ds.paytick];const last=(p?.items||[]).slice(-1)[0];if(last?.at)payLogNotion(mk,ds.paytick,last.at,{done:res.done,failed:res.failed})},{ok:'Tick in Notion'});return}
   if(ds.invpaid){const [u,iid]=ds.invpaid.split('|');const cur=D.invoices[u]?.items||[];put('invoices',u,{items:cur.map(x=>x.id===iid?{...x,status:'paid',paidAt:nowISO()}:x)});const m=M(u);if(m)notify(m.id,'Your invoice was marked as paid');return}
   if(ds.uploaded){setStatus(ds.uploaded,'Delivered');toast('Delivered in the app. Now set it to Delivered in Notion.');return}
   if(ds.linkok){const r=D.linkreqs[ds.linkok];if(r){patch('members',r.member,{claudeId:ds.linkok});del('linkreqs',ds.linkok)}return}
@@ -2125,6 +2312,9 @@ document.addEventListener('change',e=>{
   if(ds.scap){const m=M(ds.scap);if(m)put('members',m.id,{...D.members[m.id],scriptCap:el.value===''?null:+el.value});toast(`${m?m.name:''}: ${el.value||thr().scriptWeek||12} scripts a week`);return}
   if(ds.btg){saveSettings({brands:brands().map(b=>b.code===ds.btg?{...b,target:el.value===''?null:+el.value}:b)});toast(`${brandName(ds.btg)}: ${el.value||thr().target} concepts a week`);return}
   if(ds.curb){saveSettings({brands:brands().map(b=>b.code===ds.curb?{...b,current:el.value}:b)});return}
+  if(ds.pcf){UI.filters[ds.pcf]=el.value;render();return}
+  if(el.id==='payUndel'){UI.tab.payUndel=el.checked;render();return}
+  if(ds.payincl){UI.payExcl=UI.payExcl||{};UI.payExcl[ds.payincl]=!el.checked;render();return}
   if(ds.psize){patch('projects',ds.psize,{size:+el.value||null});return}
   if(ds.bstart){const v=el.value;const p0=P(ds.bstart);patch('projects',ds.bstart,{start:v||null,end:v?addDays(v,batchLen()):null,...(p0&&p0.start!==v?{halfSent:null}:{})});if(v)toast(`${ds.bstart}: ends ${nice(addDays(v,batchLen()))}`);return}
   if(ds.blen){const n=Math.max(7,Math.min(60,+el.value||32));saveSettings({thresholds:{...(settings().thresholds||{}),batchDays:n}});toast(`Batches now run ${n} days`);return}
